@@ -68,3 +68,7 @@ video{width:100%;border-radius:16px;background:#000;display:block}
 .entrada{min-height:86dvh;display:flex;flex-direction:column;justify-content:center;gap:6px}.entrada img{width:84px;margin-bottom:14px}
 code{background:var(--parede2);padding:8px 10px;border-radius:8px;display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.achado .linhaach{display:flex;gap:12px}.achado .linhaach>div{min-width:0}.achado .linhaach p{margin:0 0 4px}.achado .fila{margin-top:12px}.achado svg.i{margin-top:1px}h2+.achado{margin-top:0}
+.bt:disabled{opacity:.5;cursor:default}a{color:inherit}
+.dias{border:0;padding:0;margin:16px 0 0;display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.dias legend{padding:0;margin-bottom:6px;font-weight:600}.dias label{margin:0;position:relative}.dias input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;min-height:0}.dias span[aria-hidden]{display:grid;place-items:center;min-height:44px;border-radius:12px;background:var(--parede2);font-weight:700}.dias input:checked+span{background:var(--luz);color:var(--naluz)}.dias input:focus-visible+span{outline:3px solid var(--luz);outline-offset:2px}

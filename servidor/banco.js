@@ -17,6 +17,12 @@ export function abrirBanco(arquivo) {
   CREATE TABLE IF NOT EXISTS rotinas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, frase TEXT, hora TEXT, dias TEXT, acoes TEXT NOT NULL, pessoa TEXT NOT NULL, ativa INTEGER DEFAULT 1, ultima TEXT);
   CREATE TABLE IF NOT EXISTS agenda (id TEXT PRIMARY KEY, em INTEGER NOT NULL, acoes TEXT NOT NULL, pessoa TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS gravacoes (id TEXT PRIMARY KEY, aparelho TEXT NOT NULL, inicio INTEGER NOT NULL, segundos REAL, bytes INTEGER, movimento INTEGER, chave TEXT, na_nuvem INTEGER DEFAULT 0, local INTEGER DEFAULT 1);
+  -- Costumes da casa: qual aparelho mudou e quando. De propósito, sem quem mexeu.
+  CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY, em INTEGER NOT NULL, aparelho TEXT NOT NULL REFERENCES aparelhos(id) ON DELETE CASCADE, acao TEXT NOT NULL, valor REAL, auto INTEGER DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS i_ev ON eventos(em);
+  CREATE TABLE IF NOT EXISTS observado (dia TEXT NOT NULL, hora INTEGER NOT NULL, PRIMARY KEY (dia, hora));
+  CREATE TABLE IF NOT EXISTS habitos_respostas (id INTEGER PRIMARY KEY, base TEXT NOT NULL, min INTEGER NOT NULL, tipo TEXT NOT NULL, resposta TEXT NOT NULL, em INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS dicas (id TEXT PRIMARY KEY, em INTEGER NOT NULL, titulo TEXT NOT NULL, texto TEXT NOT NULL, dados TEXT NOT NULL, resposta TEXT);
   CREATE INDEX IF NOT EXISTS i_grav ON gravacoes(aparelho, inicio);
   -- A trilha só cresce: nem a própria central edita. Só a limpeza por idade apaga.
   CREATE TRIGGER IF NOT EXISTS aud_sem_editar BEFORE UPDATE ON auditoria BEGIN SELECT RAISE(ABORT,'auditoria não se edita'); END;

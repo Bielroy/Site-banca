@@ -44,7 +44,7 @@ const PODE_TIPO = {
 const DIREITOS = {
   ver_energia: ['dono', 'morador', 'leitura'], ver_geladeira: ['dono', 'morador', 'leitura'], ver_camera: ['dono'], ver_gravacoes: ['dono'],
   apagar_gravacao: ['dono'], convidar: ['dono'], cadastrar: ['dono'], ajustes: ['dono'], auditoria: ['dono'],
-  rotinas: ['dono', 'morador'], atalhos: ['dono', 'morador'],
+  rotinas: ['dono', 'morador'], habitos: ['dono', 'morador'], analisar: ['dono'], internet: ['dono', 'morador'], atalhos: ['dono', 'morador'],
 };
 // Exigem Face ID/digital feito há poucos minutos.
 export const PEDE_PASSKEY = new Set(['ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'atalhos']);

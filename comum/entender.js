@@ -144,6 +144,7 @@ export function entender(frase, aparelhos, ctx = {}) {
   }
 
   // Consultas
+  if (!depois && /\b(aprendeu|aprendendo|percebeu|habitos?|costumes?|sugestao|sugestoes|padrao da casa|padroes)\b/.test(t)) return { tipo: 'consulta', sobre: 'habitos' };
   if (/\b(luz|energia|conta|gast\w+|consum\w+|kwh)\b/.test(t) && /\b(gast\w+|consum\w+|energia|kwh|quanto)\b/.test(t)) {
     const { tipo } = acharAparelhos(t.replace(/\b(de|a|com) (luz|energia)\b/g, ''), aparelhos, {});
     return { tipo: 'consulta', sobre: 'energia', filtro: tipo || null, periodo: /\bhoje\b/.test(t) ? 'hoje' : /semana/.test(t) ? 'semana' : 'mes' };

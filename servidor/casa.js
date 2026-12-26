@@ -10,7 +10,7 @@ import homeAssistant from './conexoes/home-assistant.js';
 const DRIVERS = { simulado, 'samsung-tv': samsungTv, 'home-assistant': homeAssistant };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function criarCasa({ db, cofre, cameras = null, projecao = null, demo = false, passo = 600 }) {
+export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600 }) {
   const estados = new Map(); // id -> { estado, lido, erro }
   const casa = { get homeAssistant() { const v = db.ajuste('home_assistant'); return v ? cofre.abrir(v, 'home_assistant') : null; } };
   const abrirAp = (l) => l && { ...l, config: cofre.abrir(l.config, `ap:${l.id}`), casa };
@@ -25,7 +25,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, demo = f
     try {
       const e = ap.tipo === 'camera' ? cameras?.estado(ap.id) || { gravando: false } : await DRIVERS[ap.conexao].estado(ap);
       if (ap.tipo === 'tv') { const t = projecao?.naTela(ap.id); if (t) e.tela = t; }
-      estados.set(ap.id, { estado: e, lido: Date.now() }); return e;
+      const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); habitos?.notar(ap, a?.estado, e, a?.lido); return e;
     } catch (x) { estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
   }
   // null = não dá para conferir lendo o estado (ex.: tecla de volume)
@@ -75,6 +75,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, demo = f
       const oque = `${a.ap?.nome || 'aparelho desconhecido'}: ${Object.hasOwn(ACOES[a.ap?.tipo] || {}, a.acao) ? a.acao : 'ação que não existe'}${a.valor != null ? ` ${a.valor}` : ''}`;
       if (a.decisao === 'nao') { auditar({ pessoa, origem, oque, resultado: 'negado' }); return { aparelhoId: podeVerAparelho(pessoa, a.ap || {}) ? a.ap?.id : null, acao: a.acao, valor: a.valor, status: 'negado', motivo: a.motivo }; }
       auditar({ pessoa, origem, oque, resultado: 'pedido' }); // se não der para registrar, não executa
+      if (origem === 'rotina') habitos?.rotinaMexeu(a.ap.id, a.acao);
       const r = await executar(a.ap, a.acao, a.valor, pessoa);
       auditar({ pessoa, origem, oque, resultado: r.status });
       return r;
@@ -118,7 +119,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, demo = f
   // ------------------------------------------------------------ energia
   let ultimaLeitura = null;
   async function lerTudo(agora = Date.now()) {
-    const lista = todos(); await Promise.all(lista.map(lerEstado));
+    const lista = todos(); await Promise.all(lista.map(lerEstado)); habitos?.presente(new Date(agora));
     const h = ultimaLeitura ? Math.min((agora - ultimaLeitura) / 3600000, 0.1) : 0; ultimaLeitura = agora; // buraco (central desligada) não vira consumo
     if (!h) return;
     for (const ap of lista) {
@@ -146,7 +147,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, demo = f
     const rid = id(), n = texto(nome, 40, 'O nome'), fr = frase ? texto(frase, 40, 'A frase') : n;
     // Uma rotina não pode tomar o lugar de um comando ("para de gravar a câmera") nem de outra rotina.
     if (limpar(fr).length < 4 || pareceOrdem(fr) || entender(fr, todos(), {}).tipo !== 'nao_entendi' || rotinas().some((r) => limpar(r.frase || r.nome) === limpar(fr))) throw erro(400, 'Escolha outra frase: essa já quer dizer outra coisa.');
-    db.rodar('INSERT INTO rotinas (id,nome,frase,hora,dias,acoes,pessoa) VALUES (?,?,?,?,?,?,?)', rid, n, fr, hora || null, JSON.stringify((dias || []).filter((x) => x >= 0 && x <= 6)), JSON.stringify(limpas), pessoa.id);
+    db.rodar('INSERT INTO rotinas (id,nome,frase,hora,dias,acoes,pessoa) VALUES (?,?,?,?,?,?,?)', rid, n, fr, hora || null, JSON.stringify((dias || []).filter((x) => x >= 0 && x <= 6)), JSON.stringify(limpas), pessoa.id); habitos?.mudou();
     return rid;
   }
   const rotinas = () => db.todos('SELECT * FROM rotinas ORDER BY nome').map((r) => ({ ...r, acoes: JSON.parse(r.acoes), dias: JSON.parse(r.dias || '[]'), ativa: !!r.ativa }));

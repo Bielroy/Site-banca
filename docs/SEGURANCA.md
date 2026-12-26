@@ -9,6 +9,9 @@
 - **Um caminho só.** Botão, voz, IA, rotina e Siri passam pela mesma regra no servidor (`comum/politica.js`). O que não está liberado é negado.
 - **A IA só propõe.** Não vê senhas, não confirma nada e não acessa gravação, convite nem ajuste. Mudar mais de 3 aparelhos de uma vez pede confirmação na tela.
 - **Digital de novo** (feita há menos de 5 minutos) para ver ou apagar gravação, pausar a câmera, convidar, cadastrar e mudar ajustes.
+- **Costumes da casa ficam em casa.** São guardados por 90 dias, sem nome de pessoa, e só dono e morador veem. Mesmo assim mostram quando a casa costuma estar vazia: trate como segredo. O dono desliga ou apaga tudo em Ajustes (as cópias de segurança antigas ainda guardam por até 14 dias, e o registro de quem fez o quê é separado).
+- **Análise da IA** envia à Anthropic só o resumo: aparelhos, cômodos, costumes, rotinas, gasto e cidade, se preenchida. Não vão pessoas, câmera, IP nem senha. A semanal vem desligada.
+- **Internet não manda na casa.** Se a IA leu uma página, qualquer comando naquela resposta só sai com toque na tela. Visitante e criança não têm a pesquisa.
 - **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.
 - **Remover alguém** vale no pedido seguinte e cancela os convites que a pessoa criou.
 - **Registro de quem fez o quê** por 180 dias. Nem o dono edita pelo app.
@@ -22,7 +25,8 @@
 | Geladeira | confirma | confirma | não | não | vê |
 | Energia | sim | sim | não | não | sim |
 | Câmera e gravações | sim | se o dono liberar | não | não | não |
-| Rotinas | sim | sim | não | não | não |
+| Rotinas, costumes e sugestões | sim | sim | não | não | não |
+| Mandar a IA analisar a casa | sim | não | não | não | não |
 | Convidar, cadastrar, ajustes | sim | não | não | não | não |
 
 ## O que depende de você

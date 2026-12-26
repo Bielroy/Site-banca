@@ -1,6 +1,6 @@
 # Central da casa
 
-Seu Jarvis de casa: aparelhos, conversa em português, gasto de energia, câmera e níveis de acesso, num app que abre no celular. Roda num computador **dentro de casa**; a nuvem só guarda as gravações, já cifradas.
+Seu Jarvis de casa, que aprende os costumes e sugere rotinas: aparelhos, conversa em português, gasto de energia, câmera e níveis de acesso, num app que abre no celular. Roda num computador **dentro de casa**; a nuvem só guarda as gravações, já cifradas.
 
 - Experimentar sem mexer em nada: `npm install` e `npm run demo`
 - Instalar de verdade: [docs/INSTALAR.md](docs/INSTALAR.md)
