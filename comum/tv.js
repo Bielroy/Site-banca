@@ -3,12 +3,12 @@
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const reais = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), n1 = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
-export const CSS_TV = `.tv{position:relative;width:100%;height:100%;overflow:hidden;background:#0f1a28;color:#eaf1f6;font-family:Roboto,"Segoe UI",system-ui,sans-serif;line-height:1.2}
+export const CSS_TV = `.tv{position:relative;width:100%;height:100%;overflow:hidden;background:#101113;color:#f4f1ec;font-family:Roboto,"Segoe UI",system-ui,sans-serif;line-height:1.2}
 .tv *{box-sizing:border-box}.tv .q{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000}
 .tv .faixa{position:absolute;left:0;right:0;bottom:0;padding:.8em 1.5em;background:rgba(8,16,26,.78);display:flex;justify-content:space-between;font-size:1.7em}
-.tv .miolo{padding:1.5em 1.8em;font-size:1.55em}.tv h1{font-size:1.5em;margin:0 0 .5em;font-weight:700}.tv .grande{white-space:nowrap;font-size:3.5em;font-weight:800;line-height:1}.tv .sub{color:#9db1c3;margin-top:.3em}
-.tv .dupla{display:flex}.tv .dupla>div{width:48%;padding-right:1.5em}.tv .dupla>div+div{width:52%;padding-right:0}.tv .l{margin-bottom:.75em}.tv .l b{float:right}.tv .t{height:.5em;background:#22344a;border-radius:.25em;margin-top:.3em;overflow:hidden}.tv .t i{display:block;height:100%;background:#ffc857}
-.tv .casa{display:flex;flex-wrap:wrap;margin:1em -.5em 0}.tv .casa div{width:23%;margin:.5em 1%;padding:.8em;border-radius:.6em;background:#1a293b;min-height:5em}.tv .casa .on{background:#ffc857;color:#3a2600}.tv .casa span{display:block;margin-top:.4em}
+.tv .miolo{padding:1.5em 1.8em;font-size:1.55em}.tv h1{font-size:1.5em;margin:0 0 .5em;font-weight:700}.tv .grande{white-space:nowrap;font-size:3.5em;font-weight:800;line-height:1}.tv .sub{color:#aaa59d;margin-top:.3em}
+.tv .dupla{display:flex}.tv .dupla>div{width:48%;padding-right:1.5em}.tv .dupla>div+div{width:52%;padding-right:0}.tv .l{margin-bottom:.75em}.tv .l b{float:right}.tv .t{height:.5em;background:#2a2b30;border-radius:.25em;margin-top:.3em;overflow:hidden}.tv .t i{display:block;height:100%;background:#ff6a3d}
+.tv .casa{display:flex;flex-wrap:wrap;margin:1em -.5em 0}.tv .casa div{width:23%;margin:.5em 1%;padding:.8em;border-radius:.6em;background:#1a293b;min-height:5em}.tv .casa .on{background:#ff6a3d;color:#3a2600}.tv .casa span{display:block;margin-top:.4em}
 .tv .meio{position:absolute;top:38%;left:0;right:0;text-align:center;font-size:1.6em;color:#c4d2de}`;
 
 const estado = (a) => { const e = a.estado; if (a.fora || !e) return 'Sem resposta'; if (a.tipo === 'geladeira') return [e.temperatura != null && `${n1(e.temperatura)} °C`, e.porta && `porta ${e.porta}`].filter(Boolean).join(', ') || 'Funcionando'; if (a.tipo === 'camera') return e.gravando ? 'Gravando' : 'Pausada'; if (!e.ligado) return 'Desligado'; return a.tipo === 'ar' && e.temperatura != null ? `${n1(e.temperatura)} °C` : 'Ligado'; };

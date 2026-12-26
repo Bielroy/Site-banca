@@ -1,15 +1,15 @@
 #!/bin/sh
 # Monta a demonstração (só navegador, sem casa de verdade) em demonstracao/pronta
-cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg pronta/
+cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/rosto.js ../web/pontos.js pronta/
 python3 - <<'P'
 import re
-s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace('src="/icone.svg"','src="icone.svg"')
+s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace("from '/rosto.js'","from './rosto.js'").replace("from '/pontos.js'","from './pontos.js'").replace('src="/icone.svg"','src="icone.svg"')
 s=s.rstrip()+"\nglobalThis.recomecar = () => { aba = 'casa'; fala.hidden = true; comecar(); };\n"
 open('pronta/app.js','w').write(s)
 open('pronta/escuta.js','w').write(open('../web/escuta.js').read().replace("from '/comum/","from './comum/"))
 c=open('../web/app.css').read()
-l=re.search(r':root\{color-scheme:light dark;(.*?)\}',c).group(1); d=re.search(r'dark\)\{:root\{(.*?)\}\}',c).group(1)
-c+=f"\n:root[data-theme=light]{{color-scheme:light;{l}}}\n:root[data-theme=dark]{{color-scheme:dark;{d}}}\n#demo{{max-width:640px;margin:0 auto;padding:12px 16px 0;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--fraca)}}#demo label{{margin:0;display:flex;align-items:center;gap:8px;font-size:14px}}#demo select{{margin:0;min-height:44px;width:auto}}\nmain{{padding-top:10px}}\n"
+l=re.search(r':root\{color-scheme:light;(.*?)\}',c).group(1); d=re.search(r'escuro\]\{color-scheme:dark;(.*?)\}',c).group(1)
+c+=f"\n:root[data-theme=light]:not([data-tema=escuro]){{color-scheme:light;{l}}}\n:root[data-theme=dark]:not([data-tema=claro]){{color-scheme:dark;{d}}}\n#demo{{max-width:640px;margin:0 auto;padding:12px 16px 0;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--fraca)}}#demo label{{margin:0;display:flex;align-items:center;gap:8px;font-size:14px}}#demo select{{margin:0;min-height:44px;width:auto}}\nmain{{padding-top:10px}}@media (min-width:900px){{#demo{{max-width:1160px}}}}\n"
 open('pronta/app.css','w').write(c)
 h=open('../web/index.html').read()
 b=h[h.index('<main'):h.index('<script type')]
