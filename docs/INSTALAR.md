@@ -76,3 +76,9 @@ Custo estimado, gravando só movimento (uns 10% do tempo) e guardando 30 dias: m
 - `ELEVENLABS_API_KEY`: voz natural nas respostas. O plano grátis da ElevenLabs dá poucos minutos por mês; sem cota, o celular volta a falar com a voz dele.
 
 Com essas chaves, o texto do pedido (e o áudio, na transcrição) e o texto das respostas faladas vão para essas empresas. Avise quem mora na casa.
+
+## Rodando no celular (Termux)
+
+Para a central ligar sozinha, veja [termux/LEIAME.md](../termux/LEIAME.md).
+
+Se a TV Samsung pedir permissão toda vez: Configurações > Geral > Gerenciador de dispositivos externos > Gerenciador de conexão de dispositivos > Notificação de acesso > **Somente na primeira vez**.

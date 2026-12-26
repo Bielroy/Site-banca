@@ -1,18 +1,13 @@
 # Central ligando sozinha no celular
 
-Rode uma vez, dentro do Termux:
+Pare a central com Ctrl+C se ela estiver aberta e rode uma vez no Termux:
 
 ```
-sh ~/Site-banca/termux/instalar-automatico.sh
+bash ~/Site-banca/termux/instalar-automatico.sh
 ```
 
-Isso liga a central como um serviço: ela continua rodando mesmo depois de você fechar o Termux.
+- Ela passa a rodar em segundo plano, religa se cair e liga ao abrir o Termux.
+- Para ligar junto com o celular, instale o **Termux:Boot** e abra-o uma vez. Ele precisa vir da mesma loja que o Termux (F-Droid: https://f-droid.org/packages/com.termux.boot/), senão o Android recusa.
+- Em Configurações > Apps > Termux > Bateria, escolha **Sem restrição**.
 
-Para ela também ligar sozinha **depois de reiniciar o celular**, instale o app **Termux:Boot**
-(só tem na F-Droid, não está na Play Store): https://f-droid.org/packages/com.termux.boot/
-Abra o Termux:Boot uma vez depois de instalar — sem isso ele não ativa.
-
-Nas configurações do Android, deixe o Termux sem otimização de bateria (Configurações > Apps >
-Termux > Bateria > Sem restrição), senão o Android pode fechar a central sozinho.
-
-Para parar a central: `sv down central`. Para ligar de novo: `sv up central`.
+Depois de um `git pull`: `bash termux/ligar.sh reiniciar`. Para parar: `bash termux/ligar.sh parar`.
