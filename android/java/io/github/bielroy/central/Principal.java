@@ -85,14 +85,16 @@ public class Principal extends Activity {
         .setView(e)
         .setPositiveButton("Abrir", (d, q) -> {
           String s = e.getText().toString().trim();
-          if (!s.isEmpty() && !s.contains("://")) s = "https://" + s;
+          if (!s.isEmpty() && !s.contains("://")) s = (s.startsWith("localhost") ? "http://" : "https://") + s;
           Uri u = Uri.parse(s);
-          if (!"https".equals(u.getScheme()) || u.getHost() == null || u.getHost().isEmpty()) {
+          // http só vale para a central rodando neste mesmo celular (Termux).
+          boolean aqui = "http".equals(u.getScheme()) && "localhost".equals(u.getHost());
+          if (!aqui && (!"https".equals(u.getScheme()) || u.getHost() == null || u.getHost().isEmpty())) {
             Toast.makeText(this, "Use um endereço que comece com https://", Toast.LENGTH_LONG).show();
             return;
           }
           // Guarda só o endereço base: o código do convite vale uma vez e não fica salvo.
-          guardado.edit().putString("endereco", "https://" + u.getEncodedAuthority()).apply();
+          guardado.edit().putString("endereco", u.getScheme() + "://" + u.getEncodedAuthority()).apply();
           inicio();
           abrir(s);
         })

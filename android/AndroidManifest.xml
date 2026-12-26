@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.bielroy.central" android:versionCode="1" android:versionName="0.1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.bielroy.central" android:versionCode="2" android:versionName="0.1.1">
   <uses-permission android:name="android.permission.INTERNET" />
   <application android:label="Central da casa" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name=".Principal" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
