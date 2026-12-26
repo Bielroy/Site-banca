@@ -1,11 +1,12 @@
 // Faz de conta do servidor, dentro do navegador: mesmas regras de permissão e de linguagem, aparelhos simulados.
 import { decidir, pode, podeVerAparelho, PAPEIS, ACOES } from './comum/politica.js';
-import { entender, falar, depoisDoNome, escolher } from './comum/entender.js';
+import { falar, depoisDoNome, escolher } from './comum/entender.js';
+import { interpretar, lembrar, sugerir } from './comum/contexto.js';
 import { aprender, avisos } from './comum/aprender.js';
 import { pintarTv, CSS_TV } from './comum/tv.js';
 const nid = () => Math.random().toString(36).slice(2, 9), copia = (x) => JSON.parse(JSON.stringify(x));
 const S = {
-  eu: { id: 'g', nome: 'Alex', papel: 'dono' }, ctx: {}, pend: null, nome: 'Jarvis', aj: { tarifa: 0.95, dias: 15, soMovimento: true, vozPausada: false, aprender: true, semanal: false, internet: true, cidade: '' },
+  eu: { id: 'g', nome: 'Alex', papel: 'dono' }, ctx: {}, mem: {}, pend: null, nome: 'Jarvis', aj: { tarifa: 0.95, dias: 15, soMovimento: true, vozPausada: false, aprender: true, semanal: false, internet: true, cidade: '' },
   pessoas: [{ id: 'g', nome: 'Alex', papel: 'dono' }, { id: 'm', nome: 'Mãe', papel: 'morador', camera: true }, { id: 'v', nome: 'Visita', papel: 'visitante', vence: Date.now() + 2 * 864e5 }],
   rotinas: [{ id: 'r1', nome: 'Modo cinema', frase: 'Modo cinema', hora: null, dias: [], acoes: [{ aparelhoId: 'tv', acao: 'app', valor: 'netflix' }, { aparelhoId: 'ars', acao: 'temperatura', valor: 22 }] }, { id: 'r2', nome: 'Hora de dormir', frase: 'Boa noite', hora: '23:30', dias: [], acoes: [{ aparelhoId: 'tv', acao: 'desligar' }, { aparelhoId: 'arq', acao: 'sem_vento' }] }],
   aud: [{ em: Date.now() - 36e5, nome: 'Mãe', origem: 'voz', oque: 'Ar do quarto: ligar', resultado: 'confirmado' }, { em: Date.now() - 72e5, nome: 'Visita', origem: 'botao', oque: 'Câmera da frente: gravar', resultado: 'negado' }],
@@ -37,8 +38,8 @@ function energia(p, tipo) {
   const kwh = l.reduce((s, x) => s + x.kwh, 0); return { tarifa: S.aj.tarifa, kwh, reais: kwh * S.aj.tarifa, aparelhos: l, dias, estimado: true };
 }
 function conversa(frase) {
-  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase; const aps = listar(), e = entender(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
-  if (e.tipo === 'comando') { if (e.itens.length === 1) { S.ctx.ultimo = e.itens[0].aparelhoId; S.ctx.ultimaAcao = e.itens[0].acao; } return pedir(e.itens, 'voz', e.emGrupo); }
+  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
+  if (e.tipo === 'comando') { if (e.itens.length === 1) { S.ctx.ultimo = e.itens[0].aparelhoId; S.ctx.ultimaAcao = e.itens[0].acao; } const r = pedir(e.itens, 'voz', e.emGrupo), feitos = e.itens.filter((i) => r.resultados.some((x) => x.aparelhoId === i.aparelhoId && x.status === 'confirmado')); if (feitos.length) { lembrar(S.mem, feitos, aps); r.sugestoes = sugerir(S.mem, listar()); } S.mem.ultimaFala = r.texto; return r; }
   if (e.tipo === 'rotina') return pedir(S.rotinas.find((r) => r.id === e.id).acoes, 'rotina');
   if (e.tipo === 'agendar') return e.emGrupo ? { texto: `Agendar ${e.itens.length} aparelhos de uma vez pede confirmação na versão instalada.` } : { texto: `Combinado: daqui a ${e.minutos} minutos. (Na demonstração isso não acontece de verdade.)` };
   if (e.tipo === 'pergunta') return { texto: e.texto, opcoes: e.opcoes }; if (e.tipo === 'nada') return { texto: e.texto };

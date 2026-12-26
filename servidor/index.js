@@ -8,6 +8,7 @@ import { criarContas } from './contas.js';
 import { criarCasa } from './casa.js';
 import { criarCameras } from './camera.js';
 import { criarAssistente } from './assistente.js';
+import { criarVoz } from './voz.js';
 import { criarR2 } from './r2.js';
 import { criarProjecao } from './projecao.js';
 import { criarCopias } from './copias.js';
@@ -22,7 +23,7 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, segmento, passo, opcTv } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, opcTv } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -35,6 +36,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, se
   const habitos = criarHabitos({ db, env, url: urlIA });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo }); habitos.usar(casa);
   const assistente = criarAssistente({ db, casa, habitos, env, url: urlIA });
+  const voz = criarVoz({ db, env, base: urlVoz });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env) });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
 
@@ -53,11 +55,13 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, se
     'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
     'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
     'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
-    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY, ia: !!env.ANTHROPIC_API_KEY, demo, ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
+    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY, vozNatural: voz.ligada(), ia: !!env.ANTHROPIC_API_KEY, demo, ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
     'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
     'POST /api/voz': [true, async ({ s, bruto, tipo }) => ({ frase: await assistente.transcrever(bruto, tipo, s.pessoa) })],
+    'GET /api/vozes': [true, async () => ({ vozes: await voz.listar() })],
+    'POST /api/falar': [true, ({ c }) => voz.falar(c.texto, c.voz)],
     'GET /api/energia': [true, ({ s, u }) => { exige(s, 'ver_energia'); const p = u.searchParams.get('periodo'); return casa.energia(['hoje', 'semana', 'mes'].includes(p) ? p : 'mes'); }],
     'GET /api/rotinas': [true, ({ s }) => { exige(s, 'rotinas'); return casa.rotinas(); }],
     'POST /api/rotinas': [true, ({ s, c }) => { exige(s, 'rotinas'); const aceitou = c.sugestao ? habitos.achar(s.pessoa, c.sugestao) : null, i = casa.salvarRotina(c, s.pessoa); aceitou?.('aceitar'); reg(s, `criou rotina ${c.nome}`); return { id: i }; }],

@@ -156,12 +156,14 @@ async function telaAjustes() {
   const p = E.eu.pode, [a, pes, conv] = await Promise.all([p.ajustes ? api('GET', '/api/ajustes') : null, p.convidar ? api('GET', '/api/pessoas') : null, p.convidar ? api('GET', '/api/pessoas/convites') : null]); dados.aj = a;
   tela.innerHTML = `<h1>${p.ajustes ? 'Ajustes' : 'Seu acesso'}</h1><p class="fraca">${esc(E.eu.nome)}, ${esc(E.eu.papelNome)}</p>`
     + `<h2>Aparência</h2><div class="fila">${[['', 'Automática'], ['claro', 'Clara'], ['escuro', 'Escura']].map(([k, n]) => `<button class="op" data-a="tema" data-v="${k}" aria-pressed="${guarda.ler() === k}">${n}</button>`).join('')}</div>`
+    + ajustesDeVoz()
     + (pes ? `<h2>Pessoas</h2><div class="cartao" style="margin-top:0"><ul class="lista">${pes.map((x) => `<li><div><b>${esc(x.nome)}</b><br><span class="fraca mini">${esc(PAPEIS[x.papel])}${x.camera ? ', vê a câmera' : ''}${x.vence ? (x.vencida ? ', vencido' : `, até ${new Date(x.vence).toLocaleDateString('pt-BR')}`) : ''}</span></div>${x.id === E.eu.id ? '' : `<button class="op" data-a="delpes" data-v="${x.id}" data-n="${esc(x.nome)}">Remover</button>`}</li>`).join('')}</ul><button class="bt cheio" data-a="convidar" style="margin-top:8px">Convidar alguém</button>${conv.length ? `<p class="fraca mini">${conv.length > 1 ? `${conv.length} convites abertos` : '1 convite aberto'}, ainda sem usar.</p><button class="bt perigo cheio" data-a="delconv">Cancelar convites abertos</button>` : ''}</div>` : '')
     + (a ? `<h2>Aparelhos</h2><div class="cartao" style="margin-top:0"><ul class="lista">${E.aparelhos.map((x) => `<li><div><b>${esc(x.nome)}</b><br><span class="fraca mini">${esc(x.modelo || TIPOS[x.tipo])}, ${esc(CONEXOES[x.conexao]?.nome || '')}${x.erro ? `<br><span class="erro">${esc(x.erro)}</span>` : ''}</span></div><button class="op" data-a="editar" data-v="${x.id}">Editar</button></li>`).join('')}</ul><button class="bt cheio" data-a="novo">Cadastrar aparelho</button></div>
 <h2>Casa</h2><form class="cartao" style="margin-top:0" id="faj"><label style="margin-top:0">Nome da assistente<input name="nome" maxlength="20" value="${esc(a.nome)}"></label><label>Preço do kWh em reais <span class="mini fraca">(valor total da conta dividido pelos kWh)</span><input name="tarifa" inputmode="decimal" value="${String(a.tarifa).replace('.', ',')}"></label><label>Guardar gravações por quantos dias<input name="dias" type="number" min="1" max="90" value="${a.dias}"></label><label class="marca"><input type="checkbox" name="soMovimento" ${a.soMovimento ? 'checked' : ''}>Gravar só quando há movimento</label><label class="marca"><input type="checkbox" name="vozPausada" ${a.vozPausada ? 'checked' : ''}>Pausar a conversa (só botões)</label><label class="marca"><input type="checkbox" name="aprender" ${a.aprender ? 'checked' : ''}>Aprender os costumes da casa</label><label class="marca"><input type="checkbox" name="semanal" ${a.semanal ? 'checked' : ''}>Análise da IA toda semana</label><label class="marca"><input type="checkbox" name="internet" ${a.internet ? 'checked' : ''}>IA pode pesquisar na internet</label><label>Cidade <span class="mini fraca">(opcional, para a IA achar a tarifa e o clima)</span><input name="cidade" maxlength="40" value="${esc(a.cidade)}"></label><button class="bt cheio" style="margin-top:14px">Salvar</button></form>
 <h2>Ligações</h2><div class="cartao" style="margin-top:0"><ul class="lista"><li><div><b>Home Assistant</b><br><span class="fraca mini">${a.homeAssistant ? 'Ligado' : 'Para ar, geladeira e outras marcas'}</span></div><button class="op" data-a="ha">${a.homeAssistant ? 'Trocar' : 'Ligar'}</button></li><li><div><b>Nuvem das gravações</b><br><span class="fraca mini">${a.nuvem ? esc(a.aviso || 'Ligada') : 'Desligada: preencha o R2 no arquivo .env'}</span></div></li><li><div><b>IA para frases difíceis</b><br><span class="fraca mini">${a.ia ? 'Ligada' : 'Desligada: comandos simples funcionam sem ela'}</span></div></li><li><div><b>Transcrição de voz</b><br><span class="fraca mini">${a.transcricao ? 'Ligada' : 'Usando a do próprio celular, quando ele tem'}</span></div></li></ul></div>` : '')
     + (p.atalhos ? '<h2>Siri</h2><div class="cartao" style="margin-top:0"><p style="margin-top:0">Crie uma chave para o app Atalhos e fale com a casa pela Siri, sem abrir a central.</p><div class="fila"><button class="bt leve" data-a="siri">Criar chave</button><button class="bt perigo" data-a="delsiri">Apagar chaves</button></div></div>' : '')
     + (p.ajustes ? '<h2>Aprendizado</h2><button class="bt perigo cheio" data-a="habesquecer">Apagar tudo o que a casa aprendeu</button>' : '') + (p.auditoria ? '<h2>Atividade</h2><button class="bt leve cheio" data-a="atividade">Ver quem fez o quê</button>' : '') + '<button class="bt leve cheio" style="margin-top:24px" data-a="sair">Sair deste celular</button>';
+  ligarAjustesDeVoz();
   $('#faj')?.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target; tentar(async () => { await api('POST', '/api/ajustes', { nome: f.nome.value, tarifa: Number(f.tarifa.value.replace(',', '.')), dias: Number(f.dias.value), soMovimento: f.soMovimento.checked, vozPausada: f.vozPausada.checked, aprender: f.aprender.checked, semanal: f.semanal.checked, internet: f.internet.checked, cidade: f.cidade.value }); E = await api('GET', '/api/inicio'); $('#frase').placeholder = `Fale com ${E.nome}`; responder({ texto: 'Ajustes salvos.' }); }); });
 }
 
@@ -204,15 +206,58 @@ function formConvite() {
   f.onsubmit = async (ev) => { ev.preventDefault(); try { const r = await api('POST', '/api/pessoas/convidar', { papel: f.papel.value, dias: Number(f.dias.value), camera: f.camera.checked }); abrirFolha('Convite pronto', `<p>Vale 24 horas e só pode ser usado uma vez. Mande só para a pessoa.</p><code>${esc(r.link)}</code><button class="bt cheio" style="margin-top:14px" data-a="partilhar" data-v="${esc(r.link)}">Enviar convite</button>`); } catch (e) { $('.erro', f).textContent = e.message; } };
 }
 
+function ajustesDeVoz() {
+  const v = ajVoz(), l = vozesDoAparelho(), faixa = (k, n, min, max) => `<label>${n}<input type="range" name="${k}" min="${min}" max="${max}" step="0.05" value="${v[k] || 1}"></label>`;
+  return `<h2>Voz</h2><form id="fvoz" class="cartao" style="margin-top:0">`
+    + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural (ElevenLabs)</label><label>Qual voz<select name="id"><option value="">Padrão</option></select></label>` : '<p class="fraca mini">Para uma voz natural, coloque a chave ELEVENLABS_API_KEY no arquivo .env.</p>')
+    + `<label>Voz do celular<select name="voz"><option value="">A melhor disponível</option>${l.map((x) => `<option value="${esc(x.name)}" ${x.name === v.voz ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${faixa('ritmo', 'Velocidade', 0.8, 1.3)}${faixa('tom', 'Tom', 0.6, 1.4)}<label class="marca"><input type="checkbox" name="continuar" ${v.continuar ? 'checked' : ''}>Depois de um pedido, ouvir o próximo sem dizer o nome</label><p class="fraca mini">Com a TV ligada, o som dela pode virar pedido.</p><button type="button" class="bt cheio" data-a="voztestar">Ouvir a voz</button></form>`;
+}
+function ligarAjustesDeVoz() {
+  const f = $('#fvoz'); if (!f) return;
+  f.addEventListener('submit', (e) => e.preventDefault());
+  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }));
+  if (E.vozNatural) api('GET', '/api/vozes').then((r) => { const s = f.elements.id; for (const x of r.vozes) s.add(new Option(x.nome, x.id, false, x.id === ajVoz().id)); }).catch((e) => responder({ texto: e.message }));
+}
 // ------------------------------------------------------------------ conversa
-let falaT, porVoz = false;
+let falaT, porVoz = false, historico = [], historicoEm = 0;
+const ajVoz = () => { try { return JSON.parse(localStorage.voz || '{}'); } catch { return {}; } };
+const porAjVoz = (x) => { try { localStorage.voz = JSON.stringify({ ...ajVoz(), ...x }); } catch { /* só nesta visita */ } };
 function responder(r, disse = '') {
   clearTimeout(falaT); const p = r.pendencia, seguro = (u) => /^https:\/\/(open\.spotify\.com|music\.youtube\.com)\//.test(u);
-  fala.innerHTML = `<button class="fecha" data-a="calar" aria-label="Fechar">${ic('x')}</button>${disse ? `<p class="disse">${esc(disse)}</p>` : ''}<p>${esc(r.texto)}</p>${p?.oque.length > 1 ? `<ul>${p.oque.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${p ? `<div class="fila"><button class="op forte" data-a="confirmar" data-v="${p.id}">Confirmar</button><button class="op" data-a="calar">Cancelar</button></div>` : ''}${r.opcoes?.length ? `<div class="fila">${r.opcoes.map((o) => `<button class="op" data-a="dizer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}${r.links?.length ? `<div class="fila">${r.links.filter((l) => seguro(l.url)).map((l) => `<a class="op forte" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nome)}</a>`).join('')}</div>` : ''}${r.fontes?.length ? `<p class="mini">Fontes: ${r.fontes.map(fonte).join(', ')}</p>` : ''}`;
-  fala.hidden = false; if (folha.open && !p) folha.append(fala); else if (folha.open && p) { folha.close(); document.body.append(fala); } else document.body.append(fala);
-  if (!p && !r.opcoes?.length && !r.links?.length && !r.fontes?.length) falaT = setTimeout(() => { fala.hidden = true; }, 7000); else if (p) falaT = setTimeout(() => { fala.hidden = true; }, p.vence * 1000);
+  fala.innerHTML = `<button class="fecha" data-a="calar" aria-label="Fechar">${ic('x')}</button>${anteriores(disse)}${disse ? `<p class="disse">${esc(disse)}</p>` : ''}<p>${esc(r.texto)}</p>${p?.oque.length > 1 ? `<ul>${p.oque.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${p ? `<div class="fila"><button class="op forte" data-a="confirmar" data-v="${p.id}">Confirmar</button><button class="op" data-a="calar">Cancelar</button></div>` : ''}${r.opcoes?.length ? `<div class="fila">${r.opcoes.map((o) => `<button class="op" data-a="dizer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}${r.links?.length ? `<div class="fila">${r.links.filter((l) => seguro(l.url)).map((l) => `<a class="op forte" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nome)}</a>`).join('')}</div>` : ''}${r.fontes?.length ? `<p class="mini">Fontes: ${r.fontes.map(fonte).join(', ')}</p>` : ''}${r.sugestoes?.length ? `<div class="fila sug">${r.sugestoes.map((o) => `<button class="op" data-a="dizer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}`;
+  if (disse && r.texto !== '...') { historico = [...historico, { disse, texto: r.texto }].slice(-4); historicoEm = Date.now(); }
+  fala.hidden = false; setTimeout(() => { fala.scrollTop = fala.scrollHeight; }, 0); if (folha.open && !p) folha.append(fala); else if (folha.open && p) { folha.close(); document.body.append(fala); } else document.body.append(fala);
+  if (!p && !r.opcoes?.length && !r.links?.length && !r.fontes?.length) falaT = setTimeout(() => { fala.hidden = true; }, r.sugestoes?.length ? 20000 : 9000); else if (p) falaT = setTimeout(() => { fala.hidden = true; }, p.vence * 1000);
   if (r.texto === '...') return void (disse === 'Estou ouvindo' ? rosto.ouvir() : rosto.pensar()); rosto.dizer(r.texto);
-  if (porVoz && 'speechSynthesis' in window) { speechSynthesis.cancel(); const viva = escuta?.ligada, seguir = !!r.opcoes || /\?$/.test(r.texto), volta = () => { clearTimeout(volta.t); if (viva && !volta.f) { volta.f = 1; escuta.voltar(seguir && !p); } }; if (viva) { escuta.calar(); volta.t = setTimeout(volta, 2500 + r.texto.length * 110); } const s = new SpeechSynthesisUtterance(r.texto); s.lang = 'pt-BR'; s.voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === 'pt-BR') || null; s.rate = 1.05; s.onstart = () => rosto.dizer(r.texto); s.onboundary = (ev) => rosto.marca(ev.charIndex); s.addEventListener('end', () => rosto.calar()); s.onend = s.onerror = volta; speechSynthesis.speak(s); }
+  if (porVoz) falarAlto(r.texto, { seguir: !!r.opcoes || /\?$/.test(r.texto) || (ajVoz().continuar && !!r.sugestoes), pendente: !!p });
+}
+/** Turnos anteriores, apagados, para não perder o fio da conversa. */
+function anteriores(disse) {
+  if (Date.now() - historicoEm > 600000) historico = [];
+  return disse && historico.length ? `<div class="ant">${historico.slice(-3).map((h) => `<p class="disse">${esc(h.disse)}</p><p>${esc(h.texto)}</p>`).join('')}</div>` : '';
+}
+// ------------------------------------------------------------------ voz
+const falavel = (t) => String(t).replace(/°C?/g, ' graus').replace(/kWh/g, 'quilowatt-hora').replace(/: /g, ', ').replace(/WindFree/g, 'uind fri');
+/** As vozes "naturais" ou de rede costumam soar melhor que a padrão. */
+const vozesDoAparelho = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter((v) => /^pt/i.test(v.lang)).sort((a, b) => nota(b) - nota(a));
+const nota = (v) => (/pt[-_]br/i.test(v.lang) ? 4 : 0) + (/natural|neural/i.test(v.name) ? 3 : 0) + (/network|online|enhanced|premium/i.test(v.name) || v.localService === false ? 1 : 0);
+let som = null, tocando = null, vez = 0;
+function liberarSom() { try { som ||= new (window.AudioContext || window.webkitAudioContext)(); som.resume(); } catch { /* sem áudio */ } if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }
+function calarVoz() { vez++; try { tocando?.stop(); } catch { /* já parou */ } tocando = null; globalThis.speechSynthesis?.cancel(); }
+async function falarAlto(texto, { seguir = false, pendente = false } = {}) {
+  calarVoz(); const minha = vez, viva = escuta?.ligada, t = falavel(texto), v = ajVoz(); let relogio, acabou = false;
+  const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) escuta.voltar(seguir && !pendente); };
+  if (viva) { escuta.calar(); relogio = setTimeout(volta, 4000 + t.length * 110); }
+  if (E?.vozNatural && v.natural !== false && som) {
+    try {
+      const r = await api('POST', '/api/falar', { texto: t, voz: v.id }), buf = await som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer);
+      if (minha !== vez) return; const f = som.createBufferSource(); f.buffer = buf; f.connect(som.destination); f.onended = volta; tocando = f; rosto.dizer(texto); f.start(); return;
+    } catch { if (minha !== vez) return; /* sem cota ou sem rede: fala com a voz do celular */ }
+  }
+  if (!('speechSynthesis' in window)) return volta();
+  const s = new SpeechSynthesisUtterance(t), l = vozesDoAparelho();
+  s.lang = 'pt-BR'; s.voice = l.find((x) => x.name === v.voz) || l[0] || null; s.rate = v.ritmo || 1; s.pitch = v.tom || 1;
+  s.onstart = () => rosto.dizer(texto); s.onboundary = (ev) => rosto.marca(ev.charIndex); s.onend = s.onerror = volta; speechSynthesis.speak(s);
 }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 async function dizer(t, ouvida = false) {
@@ -222,15 +267,14 @@ async function dizer(t, ouvida = false) {
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
 let escuta = null;
 function ligarEscuta() {
-  porVoz = true; if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-  escuta ||= criarEscuta({ nome: () => E?.nome || 'Jarvis', aoChamar: () => { globalThis.speechSynthesis?.cancel(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
+  porVoz = true; liberarSom();
+  escuta ||= criarEscuta({ nome: () => E?.nome || 'Jarvis', aoChamar: () => { calarVoz(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
     aoMudar: (s) => { const b = $('#ouvido'); b.setAttribute('aria-pressed', s.ligada); doca.classList.toggle('atento', !!s.atento); $('#frase').placeholder = s.ligada ? `Diga "${E?.nome || 'Jarvis'}"` : `Fale com ${E?.nome || 'Jarvis'}`; if (s.erro) responder({ texto: s.erro }); } });
   escuta.ligar();
 }
 let parar = null;
 async function ouvir() {
-  if (parar) return parar(); const m = $('#mic'); porVoz = true;
-  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // o iPhone só libera a voz dentro de um toque
+  if (parar) return parar(); const m = $('#mic'); porVoz = true; calarVoz(); liberarSom(); // o navegador só libera o som dentro de um toque
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, fim = () => { parar = null; if (rosto.modo === 'ouvindo') rosto.calar(); m.classList.remove('ouvindo'); };
   if (E.transcricao && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
     let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return responder({ texto: 'Libere o microfone para eu ouvir, ou escreva o pedido.' }); }
@@ -250,9 +294,10 @@ async function ouvir() {
 // ------------------------------------------------------------------ toques
 const tentar = async (fn) => { try { await fn(); } catch (e) { responder({ texto: e.message }); } };
 const A = {
-  entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fala.hidden = true; rosto.calar(); globalThis.speechSynthesis?.cancel(); },
+  entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fala.hidden = true; rosto.calar(); calarVoz(); },
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
-  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { porVoz = true; responder({ texto: resumoFalado() }); }, palco: () => { if (document.body.classList.contains('palco')) return sairDoPalco(); document.body.classList.add('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('x'); b.setAttribute('aria-label', 'Sair da tela cheia'); },
+  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => { if (document.body.classList.contains('palco')) return sairDoPalco(); document.body.classList.add('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('x'); b.setAttribute('aria-label', 'Sair da tela cheia'); },
+  voztestar: () => { liberarSom(); falarAlto(`Oi, ${E.eu.nome}. É assim que eu vou falar com você.`); },
   tema: (d) => { const v = d.v ?? (escuro() ? 'claro' : 'escuro'); guarda.por(v); porTema(v); rosto.acorda(); mostrar(); },
   ouvido: () => { if (escuta?.ligada) { escuta.parar(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta. O melhor é deixar um computador ou tablet na sala.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },
   ouvidoliga: () => { folha.close(); ligarEscuta(); }, ouvidosom: () => sinal(),
