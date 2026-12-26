@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Central da casa</title>
+<meta name="theme-color" content="#dce6ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a28" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/casa.webmanifest">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icone-180.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="tela" aria-live="off"></main>
+<div id="fala" role="status" aria-live="polite" hidden></div>
+<form id="doca" hidden autocomplete="off">
+  <button id="ouvido" type="button" data-a="ouvido" aria-pressed="false" aria-label="Escutar pelo nome"></button>
+  <input id="frase" type="text" maxlength="400" enterkeyhint="send" aria-label="Fale ou escreva um pedido">
+  <button id="mic" type="button" aria-label="Falar"></button>
+</form>
+<nav id="abas" hidden aria-label="Seções"></nav>
+<dialog id="folha"></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

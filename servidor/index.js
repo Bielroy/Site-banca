@@ -1,0 +1,166 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { abrirCofre } from './cofre.js';
+import { abrirBanco } from './banco.js';
+import { criarContas } from './contas.js';
+import { criarCasa } from './casa.js';
+import { criarCameras } from './camera.js';
+import { criarAssistente } from './assistente.js';
+import { criarR2 } from './r2.js';
+import { criarProjecao } from './projecao.js';
+import { criarCopias } from './copias.js';
+import { limitador, erro, hash } from './util.js';
+import { pode, PEDE_PASSKEY, PAPEIS } from '../comum/politica.js';
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const CABECALHOS = {
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
+};
+
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, segmento, passo, opcTv } = {}) {
+  fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
+  const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
+  if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
+  const cofre = abrirCofre(pasta, env), db = abrirBanco(path.join(pasta, 'casa.db'));
+  const imp = db.ajuste('impressao'); if (imp && imp !== cofre.impressao) throw new Error('A chave-mestra não é a que cifrou esta casa. Devolva a chave certa.'); if (!imp) db.ajustar('impressao', cofre.impressao);
+  const contas = criarContas({ db, cofre, origem });
+  let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), aviso: (m) => { ultimoAviso = m; } });
+  let ultimoAviso = null;
+  const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
+  casa = criarCasa({ db, cofre, cameras, projecao, demo, passo });
+  const assistente = criarAssistente({ db, casa, env, url: urlIA });
+  const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env) });
+  const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
+
+  const lerCorpo = (req, max) => new Promise((ok, no) => { let n = 0; const p = []; req.on('data', (d) => { n += d.length; if (n > max) { no(erro(413, 'Arquivo grande demais.')); req.destroy(); } else p.push(d); }); req.on('end', () => ok(Buffer.concat(p))); req.on('error', no); });
+  const cookie = (t, vence) => `${COOKIE}=${t}; Path=/; HttpOnly; SameSite=Strict${https ? '; Secure' : ''}; Max-Age=${Math.max(0, Math.floor((vence - Date.now()) / 1000))}`;
+  const exige = (s, direito) => { if (!pode(s.pessoa, direito)) { casa.auditar({ pessoa: s.pessoa, origem: 'tela', oque: direito, resultado: 'negado' }); throw erro(403, 'Seu acesso não permite isso.'); } if (PEDE_PASSKEY.has(direito) && !s.recente) throw erro(401, 'Confirme com Face ID ou digital.', { reautenticar: true }); };
+  const cam = (s, id, direito) => { exige(s, direito); const a = casa.aparelho(id); if (a?.tipo !== 'camera') throw erro(404, 'Câmera não encontrada.'); return a; };
+  const euDe = (s) => ({ id: s.pessoa.id, nome: s.pessoa.nome, papel: s.pessoa.papel, papelNome: PAPEIS[s.pessoa.papel], pode: Object.fromEntries(['ver_energia', 'ver_camera', 'ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'auditoria', 'rotinas', 'atalhos'].map((d) => [d, pode(s.pessoa, d)])) });
+  const reg = (s, oque, resultado = 'feito') => casa.auditar({ pessoa: s.pessoa, origem: 'tela', oque, resultado });
+
+  // método + caminho -> [precisa de sessão, função]. Rota nova sem "true" salta aos olhos na revisão.
+  const R = {
+    'GET /api/saude': [false, () => ({ ok: true })],
+    'POST /api/convite/desafio': [false, ({ c }) => contas.desafioCadastro(c.codigo)],
+    'POST /api/convite/aceitar': [false, ({ c, res }) => { const r = contas.cadastrar(c); res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: 'aceitou convite', resultado: 'feito' }); return { ok: true }; }],
+    'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
+    'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
+    'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
+    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY, ia: !!env.ANTHROPIC_API_KEY, demo })],
+    'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
+    'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
+    'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
+    'POST /api/voz': [true, async ({ s, bruto, tipo }) => ({ frase: await assistente.transcrever(bruto, tipo, s.pessoa) })],
+    'GET /api/energia': [true, ({ s, u }) => { exige(s, 'ver_energia'); const p = u.searchParams.get('periodo'); return casa.energia(['hoje', 'semana', 'mes'].includes(p) ? p : 'mes'); }],
+    'GET /api/rotinas': [true, ({ s }) => { exige(s, 'rotinas'); return casa.rotinas(); }],
+    'POST /api/rotinas': [true, ({ s, c }) => { exige(s, 'rotinas'); const i = casa.salvarRotina(c, s.pessoa); reg(s, `criou rotina ${c.nome}`); return { id: i }; }],
+    'POST /api/rotinas/usar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r) throw erro(404, 'Rotina não encontrada.'); return casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'rotina', itens: r.acoes }); }],
+    'POST /api/rotinas/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r || (s.pessoa.papel !== 'dono' && r.pessoa !== s.pessoa.id)) throw erro(403, 'Só quem criou ou o dono apaga.'); db.rodar('DELETE FROM rotinas WHERE id=?', r.id); reg(s, `apagou rotina ${r.nome}`); return { ok: true }; }],
+    'POST /api/aparelhos': [true, async ({ s, c }) => { exige(s, 'cadastrar'); const a = casa.salvarAparelho(c, c.id || null); reg(s, `${c.id ? 'editou' : 'cadastrou'} ${a.nome}`); if (a.tipo === 'camera') { cameras.parar(a.id); if (db.ajuste(`camera_ligada:${a.id}`, true)) setTimeout(() => { const x = casa.aparelho(a.id); if (x) cameras.iniciar(x); }, 800); } await casa.lerEstado(a); return { id: a.id, erro: casa.estados.get(a.id)?.erro || null }; }],
+    'POST /api/aparelhos/apagar': [true, ({ s, c }) => { exige(s, 'cadastrar'); reg(s, `removeu ${casa.removerAparelho(c.id).nome}`); return { ok: true }; }],
+    'GET /api/pessoas': [true, ({ s }) => { if (!pode(s.pessoa, 'convidar')) exige(s, 'convidar'); return contas.listar(); }],
+    'POST /api/pessoas/convidar': [true, ({ s, c }) => { exige(s, 'convidar'); const k = contas.convidar({ papel: c.papel, dias: c.dias, camera: !!c.camera, por: s.pessoa.id }); reg(s, `convidou ${PAPEIS[c.papel]}`); return { link: `${origem}/#convite=${k}` }; }],
+    'GET /api/pessoas/convites': [true, ({ s }) => { if (!pode(s.pessoa, 'convidar')) exige(s, 'convidar'); return contas.convitesAbertos(); }],
+    'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
+    'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
+    'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); return { ok: true }; }],
+    'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
+    'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
+    'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
+    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: ultimoAviso, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
+    'POST /api/ajustes': [true, ({ s, c }) => {
+      exige(s, 'ajustes');
+      if (c.nome !== undefined) { const n = String(c.nome).replace(/[<>]/g, '').trim().slice(0, 20); if (!n) throw erro(400, 'Dê um nome.'); db.ajustar('nome', n); }
+      if (c.tarifa !== undefined) { const t = Number(c.tarifa); if (!(t > 0 && t < 10)) throw erro(400, 'Tarifa em reais por kWh.'); db.ajustar('tarifa', t); }
+      if (c.dias !== undefined) { const d = Number(c.dias); if (!(d >= 1 && d <= 90)) throw erro(400, 'De 1 a 90 dias.'); db.ajustar('guardar_dias', Math.round(d)); }
+      if (c.soMovimento !== undefined) db.ajustar('gravar_so_movimento', !!c.soMovimento);
+      if (c.vozPausada !== undefined) db.ajustar('voz_pausada', !!c.vozPausada);
+      if (c.homeAssistant) { let h; try { h = new URL(c.homeAssistant.url); } catch { throw erro(400, 'Endereço inválido.'); } if (!['http:', 'https:'].includes(h.protocol) || !(h.hostname === 'localhost' || h.hostname === 'homeassistant.local' || h.hostname === '127.0.0.1' || ((n) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$/.test(n))(h.hostname))) throw erro(400, 'O Home Assistant precisa estar na rede de casa.'); db.ajustar('home_assistant', cofre.fechar({ url: h.origin, token: String(c.homeAssistant.token || '').trim() }, 'home_assistant')); }
+      reg(s, `mudou ajustes: ${Object.keys(c).join(', ')}`); return { ok: true };
+    }],
+    'GET /api/camera/gravacoes': [true, ({ s, u }) => { const a = cam(s, u.searchParams.get('id'), 'ver_gravacoes'), d = new Date(`${u.searchParams.get('dia')}T00:00:00`); if (Number.isNaN(+d)) throw erro(400, 'Dia inválido.'); reg(s, `abriu gravações de ${a.nome}, ${u.searchParams.get('dia')}`); return cameras.listar(a.id, +d, +d + 86400000); }],
+    'POST /api/camera/apagar': [true, async ({ s, c }) => { exige(s, 'apagar_gravacao'); const g = cameras.achar(c.id); if (!g) throw erro(404, 'Gravação não encontrada.'); reg(s, `apagou gravação de ${new Date(g.inicio).toLocaleString('pt-BR')}`); await cameras.apagar(g); return { ok: true }; }],
+  };
+
+  async function atender(req, res) {
+    for (const [k, v] of Object.entries(CABECALHOS)) res.setHeader(k, v);
+    if (https) res.setHeader('strict-transport-security', 'max-age=31536000');
+    const u = new URL(req.url, origem);
+    if (!u.pathname.startsWith('/api/')) return arquivo(u.pathname, req, res);
+    res.setHeader('cache-control', 'no-store');
+    const token = (req.headers.cookie || '').split(/;\s*/).find((x) => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), s = contas.sessao(token);
+
+    // Atalho da Siri: token próprio, sem cookie, e nunca faz ação sensível.
+    if (u.pathname === '/api/atalho' && req.method === 'POST') {
+            const p = contas.porAtalho((req.headers.authorization || '').replace(/^Bearer /, '')); if (!p) throw erro(401, 'Atalho não reconhecido.'); limite(`atalho:${p.id}`, 30, 60000);
+      const c = JSON.parse((await lerCorpo(req, 4000)).toString() || '{}'), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' });
+      return json(res, 200, { texto: r.texto });
+    }
+    if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
+    if (req.method === 'GET' && u.pathname === '/api/camera/quadro') { if (!s) throw erro(401, 'Entre de novo.'); const a = cam(s, u.searchParams.get('id'), 'ver_camera'), q = cameras.quadro(a.id); if (!q) throw erro(404, cameras.estado(a.id).problema || 'Sem imagem agora.'); res.writeHead(200, { 'content-type': 'image/jpeg' }); return res.end(q); }
+    if (req.method === 'GET' && u.pathname === '/api/camera/video') { if (!s) throw erro(401, 'Entre de novo.'); return video(s, u, req, res); }
+    const rota = R[`${req.method} ${u.pathname}`]; if (!rota) throw erro(404, 'Não existe.');
+    const [precisa, fn] = rota;
+    if (precisa && !s) throw erro(401, 'Entre de novo.');
+    if (!precisa && req.method === 'POST') limite(s ? `entrar:${s.hash}` : `porta:${String(req.headers['tailscale-user-login'] || '').slice(0, 80)}`, 120, 600000); else if (s) // o Tailscale preenche esse cabeçalho: cada conta tem a própria cota
+      limite(`s:${s.hash}`, 240, 60000);
+    if (/comando|conversa|confirmar|usar/.test(u.pathname)) limite(`a:${s.pessoa.id}`, 60, 60000);
+    let c = {}, bruto, tipo = req.headers['content-type'] || '';
+    if (req.method === 'POST') {
+      if (u.pathname === '/api/voz') { if (!tipo.startsWith('audio/')) throw erro(415, 'Áudio não reconhecido.'); bruto = await lerCorpo(req, 3e6); }
+      else { if (!tipo.startsWith('application/json')) throw erro(415, 'Formato não aceito.'); try { c = JSON.parse((await lerCorpo(req, 64000)).toString()); } catch (e) { throw e.publico ? e : erro(400, 'Pedido estranho.'); } if (!c || typeof c !== 'object' || Array.isArray(c)) throw erro(400, 'Pedido estranho.'); }
+    }
+    json(res, 200, await fn({ s, c, u, res, bruto, tipo }));
+  }
+  const cacheVideo = new Map(); // o iPhone pede o vídeo em pedaços; evita decifrar a cada pedaço
+  async function video(s, u, req, res) {
+    const g = cameras.achar(u.searchParams.get('id')); exige(s, 'ver_gravacoes'); if (!g) throw erro(404, 'Gravação não encontrada.');
+    const k = hash(s.hash + g.id); let b = cacheVideo.get(k);
+    if (!b) { reg(s, `viu gravação de ${new Date(g.inicio).toLocaleString('pt-BR')}`); b = await cameras.abrir(g); cacheVideo.set(k, b); setTimeout(() => cacheVideo.delete(k), 120000).unref(); if (cacheVideo.size > 6) cacheVideo.delete(cacheVideo.keys().next().value); }
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''); let i = 0, f = b.length - 1;
+    if (m && (m[1] || m[2])) { if (m[1]) { i = Number(m[1]); if (m[2]) f = Math.min(f, Number(m[2])); } else i = Math.max(0, b.length - Number(m[2])); if (i > f) { res.writeHead(416, { 'content-range': `bytes */${b.length}` }); return res.end(); } }
+    res.writeHead(m ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': f - i + 1, ...(m ? { 'content-range': `bytes ${i}-${f}/${b.length}` } : {}) }); res.end(b.subarray(i, f + 1));
+  }
+  const json = (res, st, o) => { res.writeHead(st, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+  function arquivo(p, req, res) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw erro(405, 'Não aceito.');
+    const nome = p === '/' ? '/index.html' : p, base = nome.startsWith('/comum/') ? path.join(RAIZ, 'comum') : path.join(RAIZ, 'web');
+    let rel; try { rel = decodeURIComponent(nome.replace(/^\/comum\//, '/')); } catch { throw erro(400, 'Não existe.'); }
+    const arq = path.join(base, rel);
+    if (!arq.startsWith(base + path.sep) || !MIME[path.extname(arq)] || !fs.existsSync(arq)) { res.writeHead(404); return res.end('Não existe'); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(arq)], 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(arq));
+  }
+  const servidor = http.createServer((req, res) => { atender(req, res).catch((e) => { if (!e.publico) console.error('[erro]', e.message); if (res.headersSent) return res.destroy(); json(res, e.publico ? e.status : 500, { erro: e.publico ? e.message : 'Algo deu errado aqui dentro.', ...(e.extra || {}) }); }); });
+  const relogios = [];
+  return {
+    db, cofre, contas, casa, cameras, projecao, assistente, copias, servidor, origem,
+    async subir(porta = Number(env.PORTA || 8787)) {
+      await new Promise((ok, no) => { servidor.once('error', no); servidor.listen(porta, '127.0.0.1', ok); }); // só esta máquina; o Tailscale leva até o celular
+      cameras.reiniciar(); await casa.lerTudo();
+      relogios.push(setInterval(() => casa.lerTudo().catch((e) => console.error('[leitura]', e.message)), 30000), setInterval(() => casa.relogio(contas.pessoa).catch((e) => console.error('[relógio]', e.message)), 10000), setInterval(() => { contas.limpar(); copias.fazer().catch((e) => { ultimoAviso = 'A cópia de segurança falhou.'; console.error('[cópia]', e.message); }); cameras.faxina().catch((e) => console.error('[faxina]', e.message)); }, 1800000));
+      return servidor.address().port;
+    },
+    async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
+    conviteDeDono(pessoaId = null) { return `${origem}/#convite=${contas.convidar({ papel: 'dono', pessoa: pessoaId })}`; },
+  };
+}
+
+export function carregarEnv(arq = path.join(RAIZ, '.env')) { if (fs.existsSync(arq)) process.loadEnvFile(arq); }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  carregarEnv();
+  process.on('unhandledRejection', (e) => console.error('[solto]', e?.message)); // um aparelho com defeito não derruba a casa
+  const demo = process.argv.includes('--demo'), c = criarCentral({ pasta: path.join(RAIZ, demo ? 'dados-demo' : 'dados'), demo });
+  if (demo && !c.casa.todos().length) (await import('./demo.js')).encher(c);
+  const porta = await c.subir();
+  console.log(`\nCentral da casa ligada em ${c.origem} (porta ${porta})`);
+  if (c.cofre.nova) console.log(`\n*** Copie o arquivo ${c.cofre.arquivoDaChave} para um lugar seguro FORA deste computador.\n    Sem ele, gravações e senhas guardadas não abrem mais.`);
+  if (!c.contas.listar().some((p) => p.papel === 'dono')) console.log(`\nPrimeiro acesso (vale 24 horas, uma vez só):\n${c.conviteDeDono()}\n`);
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => c.descer().then(() => process.exit(0)));
+}

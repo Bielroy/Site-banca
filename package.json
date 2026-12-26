@@ -1,0 +1,18 @@
+{
+  "name": "central-casa",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Central da casa: aparelhos, voz, energia e câmera, rodando dentro de casa",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning servidor/index.js",
+    "demo": "node --disable-warning=ExperimentalWarning servidor/index.js --demo",
+    "convite-dono": "node --disable-warning=ExperimentalWarning servidor/convite-dono.js",
+    "testar-camera": "node --disable-warning=ExperimentalWarning servidor/testar-camera.js",
+    "restaurar": "node --disable-warning=ExperimentalWarning servidor/restaurar.js",
+    "test": "node --disable-warning=ExperimentalWarning --test testes/seguranca.test.js testes/casa.test.js testes/revisao.test.js testes/tv.test.js"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}

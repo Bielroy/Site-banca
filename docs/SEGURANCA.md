@@ -1,0 +1,42 @@
+# Segurança
+
+## Como protege
+
+- **Sem senha.** Entrada com Face ID, digital ou bloqueio de tela (passkey). O link de convite vale 24 horas, uma vez só.
+- **Sem porta aberta para a internet.** A central só escuta no próprio computador. O Tailscale leva até os celulares autorizados.
+- **Exceção curta para a TV.** Enquanto algo está sendo mostrado (até 10 minutos), abre uma porta só na rede de casa, que atende apenas o IP da TV e entrega apenas aquela tela. Esse trecho não é criptografado: alguém já dentro do seu Wi-Fi, com conhecimento técnico, poderia tentar ver. Quem não pode ver a câmera no celular também não consegue pôr na TV.
+- **Escuta pelo nome** é opcional e vem desligada. Voz nunca confirma ação sensível: isso exige toque na tela.
+- **Um caminho só.** Botão, voz, IA, rotina e Siri passam pela mesma regra no servidor (`comum/politica.js`). O que não está liberado é negado.
+- **A IA só propõe.** Não vê senhas, não confirma nada e não acessa gravação, convite nem ajuste. Mudar mais de 3 aparelhos de uma vez pede confirmação na tela.
+- **Digital de novo** (feita há menos de 5 minutos) para ver ou apagar gravação, pausar a câmera, convidar, cadastrar e mudar ajustes.
+- **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.
+- **Remover alguém** vale no pedido seguinte e cancela os convites que a pessoa criou.
+- **Registro de quem fez o quê** por 180 dias. Nem o dono edita pelo app.
+
+## Quem pode o quê
+
+| | Dono | Morador | Visitante | Criança | Só ver |
+|---|---|---|---|---|---|
+| TV, luz | sim | sim | sim | 7h às 21h | vê |
+| Ar | sim | sim | 18 a 28 °C | não | vê |
+| Geladeira | confirma | confirma | não | não | vê |
+| Energia | sim | sim | não | não | sim |
+| Câmera e gravações | sim | se o dono liberar | não | não | não |
+| Rotinas | sim | sim | não | não | não |
+| Convidar, cadastrar, ajustes | sim | não | não | não | não |
+
+## O que depende de você
+
+1. Guardar `dados/chave-mestra.txt` fora do computador.
+2. Ter senha e disco cifrado no computador da central. Quem invade o computador ligado consegue abrir tudo.
+3. Pôr a câmera numa rede separada, se o roteador permitir, deixando só a central falar com ela. Câmeras dessa plataforma já tiveram falhas graves, sem correção do fabricante.
+4. Nunca abrir porta no roteador para a câmera ou para o Home Assistant.
+5. Filmar só a sua casa, nunca o vizinho, e avisar moradores e visitas.
+
+## Cópia de segurança
+
+Uma por dia, cifrada, em `dados/copias` (14 dias) e na nuvem, se ligada. Para restaurar, com a central desligada: `npm run restaurar -- dados/copias/casa-AAAA-MM-DD.enc`.
+
+## Revisão
+
+A v1 passou por uma revisão que tentou furar o código. Achou 14 falhas, todas corrigidas; as principais têm teste em `testes/revisao.test.js`.

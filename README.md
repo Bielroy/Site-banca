@@ -1,2 +1,21 @@
-# Site-banca
-otimização para entregas a domicílio 
+# Central da casa
+
+Seu Jarvis de casa: aparelhos, conversa em português, gasto de energia, câmera e níveis de acesso, num app que abre no celular. Roda num computador **dentro de casa**; a nuvem só guarda as gravações, já cifradas.
+
+- Experimentar sem mexer em nada: `npm install` e `npm run demo`
+- Instalar de verdade: [docs/INSTALAR.md](docs/INSTALAR.md)
+- Como foi pensado: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
+- Segurança: [docs/SEGURANCA.md](docs/SEGURANCA.md)
+- Testes: `npm test` (o da câmera precisa do ffmpeg)
+
+| Pasta | O que tem |
+|---|---|
+| `comum/` | Regras de permissão, catálogo de modelos e entendimento das frases |
+| `servidor/` | Login, cofre, aparelhos, câmera, IA e nuvem |
+| `servidor/conexoes/` | Um arquivo por tipo de conexão. Marca nova entra aqui |
+| `web/` | O app do celular |
+| `demonstracao/` | Versão de brinquedo, só no navegador |
+
+## Código aberto
+
+Licença MIT (arquivo `LICENSE`). Contribuições são bem-vindas. Nunca envie o seu `.env`, a pasta `dados/` nem fotos ou gravações da sua casa. Achou uma falha de segurança? Avise em particular (Security → Report a vulnerability) antes de abrir uma issue.
