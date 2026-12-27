@@ -41,6 +41,8 @@ export const MIGRACOES = [
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS gasto_ia_mes (mes TEXT NOT NULL, provedor TEXT NOT NULL, chamadas INTEGER NOT NULL DEFAULT 0, respostas INTEGER NOT NULL DEFAULT 0, falhas INTEGER NOT NULL DEFAULT 0, nano INTEGER NOT NULL DEFAULT 0, incerto INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mes, provedor));`),
   // 6: resumo da voz de quem quis se cadastrar, para chamar pelo nome. Cifrado; não vai para a cópia de segurança.
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS vozes (pessoa TEXT PRIMARY KEY REFERENCES pessoas(id), criada INTEGER NOT NULL, dados TEXT NOT NULL);`),
+  // 7: o acesso da escuta em segundo plano mora junto com o da Siri, mas cada um só abre a própria porta. "usado" faz vencer o que foi esquecido.
+  (db) => { const tem = db.prepare('PRAGMA table_info(atalhos)').all().map((c) => c.name); for (const [n, t] of [['tipo', "TEXT NOT NULL DEFAULT 'siri'"], ['usado', 'INTEGER']]) if (!tem.includes(n)) db.exec(`ALTER TABLE atalhos ADD COLUMN ${n} ${t}`); },
 ];
 
 /** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */

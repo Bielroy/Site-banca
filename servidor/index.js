@@ -15,7 +15,7 @@ import { criarQuem } from './quem.js';
 import { criarFrases } from './frases.js';
 import { criarPesquisa } from './pesquisa.js';
 import { indice } from '../comum/semelhanca.js';
-import { criarAssistente } from './assistente.js';
+import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
 import { criarVoz } from './voz.js';
 import { criarR2 } from './r2.js';
 import { criarProjecao } from './projecao.js';
@@ -100,7 +100,10 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
     'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
-    'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
+    'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar("DELETE FROM atalhos WHERE pessoa=? AND tipo='siri'", s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
+    'GET /api/escuta': [true, ({ s }) => { if (!pode(s.pessoa, 'atalhos')) exige(s, 'atalhos'); return contas.escutas(s.pessoa.id); }],
+    'POST /api/escuta/autorizar': [true, ({ s, c }) => { exige(s, 'atalhos'); return { codigo: contas.autorizarEscuta(s.pessoa.id, c.desafio) }; }],
+    'POST /api/escuta/apagar': [true, ({ s, c }) => { if (contas.apagarEscuta(s.pessoa.id, c.id ? { id: String(c.id) } : {})) reg(s, 'apagou acesso da escuta em segundo plano'); return { ok: true }; }], // sem digital: fechar uma porta tem que ser fácil
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
     'GET /api/diagnostico': [true, ({ s }) => { exige(s, 'diagnostico'); return diagnostico(); }],
     'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), tetoGb: db.ajuste('camera_teto_gb'), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), quemFala: quem.ligado(), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
@@ -141,6 +144,14 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
             const p = contas.porAtalho((req.headers.authorization || '').replace(/^Bearer /, '')); if (!p) throw erro(401, 'Atalho não reconhecido.'); limite(`atalho:${p.id}`, 30, 60000);
       const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' }); if (r.esqueceu) quem.apagar(p.id);
       return json(res, 200, { texto: r.texto });
+    }
+    // Escuta em segundo plano, no app Android: acesso próprio, criado com a digital no navegador. Só conversa, e ação sensível continua na tela.
+    if (u.pathname === '/api/escuta/trocar' && req.method === 'POST') { limite('trocar', 30, 60000); const r = contas.trocarEscuta(await lerJson(req, 1000)); casa.auditar({ pessoa: r.pessoa, origem: SEGUNDO_PLANO, oque: 'ligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { token: r.token, nome: assistente.nome() }); }
+    if (/^\/api\/escuta\/(pedir|sair)$/.test(u.pathname) && req.method === 'POST') {
+      const t = (req.headers.authorization || '').replace(/^Bearer /, ''), p = contas.porAtalho(t, 'escuta'); if (!p) throw erro(401, 'Esse acesso foi apagado. Autorize de novo pelo app.'); limite(`escuta:${p.id}`, 30, 60000);
+      if (u.pathname.endsWith('sair')) { contas.apagarEscuta(p.id, { token: t }); casa.auditar({ pessoa: p, origem: SEGUNDO_PLANO, oque: 'desligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { ok: true }); }
+      const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: SEGUNDO_PLANO }); if (r.esqueceu) quem.apagar(p.id);
+      return json(res, 200, { texto: semTela(r), nome: assistente.nome() });
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
     if (req.method === 'GET' && u.pathname === '/api/camera/quadro') { if (!s) throw erro(401, 'Entre de novo.'); const a = cam(s, u.searchParams.get('id'), 'ver_camera'), q = cameras.quadro(a.id); if (!q) throw erro(404, cameras.estado(a.id).problema || 'Sem imagem agora.'); res.writeHead(200, { 'content-type': 'image/jpeg' }); return res.end(q); }

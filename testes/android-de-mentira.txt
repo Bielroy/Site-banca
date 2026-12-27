@@ -1,0 +1,151 @@
+//// android/content/Context.java
+package android.content;
+public class Context { public static final String AUDIO_SERVICE = "audio", POWER_SERVICE = "power", NOTIFICATION_SERVICE = "notification"; public static final int MODE_PRIVATE = 0;
+  public Object getSystemService(String n) { return n.equals("audio") ? android.media.AudioManager.UM : n.equals("power") ? new android.os.PowerManager() : android.app.NotificationManager.UM; }
+  public int checkSelfPermission(String p) { return Mundo.semMicrofone ? -1 : 0; } public String getPackageName() { return "teste"; }
+  public Object startForegroundService(Intent i) { return null; } public Object startService(Intent i) { return null; } }
+//// android/content/Mundo.java
+package android.content;
+import java.util.*;
+public class Mundo { public static boolean semMicrofone, noAparelho = true, semVoz, vozMuda; public static List<String> log = new ArrayList<>(); public static void diz(String s) { log.add(s); } }
+//// android/content/Intent.java
+package android.content;
+public class Intent { public static final int FLAG_ACTIVITY_NEW_TASK = 1; String a; public Intent() { } public Intent(String a) { this.a = a; } public Intent(Context c, Class<?> k) { } public Intent setAction(String a) { this.a = a; return this; } public String getAction() { return a; } public Intent addFlags(int f) { return this; }
+  public Intent putExtra(String k, String v) { return this; } public Intent putExtra(String k, boolean v) { return this; } public Intent putExtra(String k, int v) { return this; } }
+//// android/content/SharedPreferences.java
+package android.content;
+import java.util.*;
+public class SharedPreferences { public Map<String, Object> m = new HashMap<>(); public String getString(String k, String d) { return (String) m.getOrDefault(k, d); } public int getInt(String k, int d) { return (Integer) m.getOrDefault(k, d); } public boolean getBoolean(String k, boolean d) { return (Boolean) m.getOrDefault(k, d); } public SharedPreferences edit() { return this; } public SharedPreferences putString(String k, String v) { m.put(k, v); return this; } public SharedPreferences putBoolean(String k, boolean v) { m.put(k, v); return this; } public void apply() { } }
+//// android/content/pm/PackageManager.java
+package android.content.pm;
+public class PackageManager { public static final int PERMISSION_GRANTED = 0; }
+//// android/Manifest.java
+package android;
+public class Manifest { public static class permission { public static final String RECORD_AUDIO = "mic"; } }
+//// android/R.java
+package android;
+public class R { public static class drawable { public static final int ic_btn_speak_now = 1, ic_media_pause = 2; } }
+//// android/app/Activity.java
+package android.app;
+public class Activity extends android.content.Context { }
+//// android/app/Service.java
+package android.app;
+import android.content.*;
+public abstract class Service extends Context { public static final int START_NOT_STICKY = 2; public boolean destruido; public abstract android.os.IBinder onBind(Intent i); public int onStartCommand(Intent i, int f, int s) { return 0; } public void onDestroy() { } public void startForeground(int id, Notification n) { Mundo.diz("frente"); NotificationManager.UM.notify(id, n); } public void stopForeground(boolean r) { NotificationManager.UM.atual = null; } public void stopSelf() { if (!destruido) { destruido = true; onDestroy(); } } }
+//// android/app/PendingIntent.java
+package android.app;
+import android.content.*;
+public class PendingIntent { public static final int FLAG_IMMUTABLE = 1, FLAG_UPDATE_CURRENT = 2; public static PendingIntent getActivity(Context c, int r, Intent i, int f) { return new PendingIntent(); } public static PendingIntent getService(Context c, int r, Intent i, int f) { return new PendingIntent(); } }
+//// android/app/NotificationChannel.java
+package android.app;
+public class NotificationChannel { public NotificationChannel(String a, CharSequence b, int c) { } }
+//// android/app/NotificationManager.java
+package android.app;
+public class NotificationManager { public static NotificationManager UM = new NotificationManager(); public String atual, fim; public void createNotificationChannel(NotificationChannel c) { } public void notify(int id, Notification n) { if (id == 1) atual = n.texto; else fim = n.texto; } }
+//// android/app/Notification.java
+package android.app;
+public class Notification { public static final int VISIBILITY_PUBLIC = 1; public String texto;
+  public static class Style { } public static class BigTextStyle extends Style { public BigTextStyle bigText(CharSequence c) { return this; } }
+  public static class Action { public static class Builder { public Builder(android.graphics.drawable.Icon i, CharSequence t, PendingIntent p) { } public Action build() { return new Action(); } } }
+  public static class Builder { Notification n = new Notification(); public Builder(android.content.Context c) { } public Builder(android.content.Context c, String canal) { } public Builder setSmallIcon(int i) { return this; } public Builder setContentTitle(CharSequence s) { return this; } public Builder setContentText(CharSequence s) { n.texto = "" + s; return this; } public Builder setContentIntent(PendingIntent p) { return this; } public Builder setOngoing(boolean b) { return this; } public Builder setShowWhen(boolean b) { return this; } public Builder setAutoCancel(boolean b) { return this; } public Builder setVisibility(int v) { return this; } public Builder setDeleteIntent(PendingIntent p) { return this; } public Builder setStyle(Style s) { return this; } public Builder addAction(Action a) { return this; } public Notification build() { return n; } } }
+//// android/graphics/drawable/Icon.java
+package android.graphics.drawable;
+public class Icon { public static Icon createWithResource(android.content.Context c, int i) { return new Icon(); } }
+//// android/media/AudioManager.java
+package android.media;
+public class AudioManager { public static AudioManager UM = new AudioManager(); public int modo; public static final int MODE_NORMAL = 0, STREAM_MUSIC = 3; public int getMode() { return modo; } }
+//// android/media/ToneGenerator.java
+package android.media;
+public class ToneGenerator { public static final int TONE_PROP_PROMPT = 1, TONE_PROP_BEEP2 = 2, TONE_PROP_ACK = 3; public ToneGenerator(int s, int v) { } public boolean startTone(int t, int ms) { android.content.Mundo.diz(t == 1 ? "sinal:fim" : t == 2 ? "sinal:chamou" : "sinal:recebi"); return true; } public void release() { } }
+//// android/os/Build.java
+package android.os;
+public class Build { public static class VERSION { public static int SDK_INT = 34; } }
+//// android/os/Bundle.java
+package android.os;
+public class Bundle { public java.util.ArrayList<String> l; public java.util.ArrayList<String> getStringArrayList(String k) { return l; } }
+//// android/os/IBinder.java
+package android.os;
+public interface IBinder { }
+//// android/os/Looper.java
+package android.os;
+public class Looper { public static Looper getMainLooper() { return new Looper(); } }
+//// android/os/SystemClock.java
+package android.os;
+public class SystemClock { public static long t = 1000000; public static long elapsedRealtime() { return t; } }
+//// android/os/PowerManager.java
+package android.os;
+public class PowerManager { public static final int PARTIAL_WAKE_LOCK = 1; public static int presos; public WakeLock newWakeLock(int a, String b) { return new WakeLock(); } public static class WakeLock { boolean h; public void acquire() { h = true; presos++; } public boolean isHeld() { return h; } public void release() { h = false; presos--; } } }
+//// android/os/Handler.java
+package android.os;
+import java.util.*;
+public class Handler { static class T { Runnable r; long em; int n; } static int seq; static List<T> l = new ArrayList<>(); public Handler(Looper x) { }
+  public synchronized boolean postDelayed(Runnable r, long ms) { synchronized (l) { T t = new T(); t.r = r; t.em = SystemClock.t + ms; t.n = seq++; l.add(t); } return true; } public boolean post(Runnable r) { return postDelayed(r, 0); }
+  public void removeCallbacks(Runnable r) { synchronized (l) { l.removeIf(t -> t.r == r); } } public void removeCallbacksAndMessages(Object o) { synchronized (l) { l.clear(); } }
+  public static void passa(long ms) { long ate = SystemClock.t + ms; while (true) { T m = null; synchronized (l) { for (T t : l) if (t.em <= ate && (m == null || t.em < m.em || t.em == m.em && t.n < m.n)) m = t; if (m != null) l.remove(m); } if (m == null) break; SystemClock.t = Math.max(SystemClock.t, m.em); m.r.run(); } SystemClock.t = ate; } }
+//// android/speech/RecognitionListener.java
+package android.speech;
+import android.os.Bundle;
+public interface RecognitionListener { void onReadyForSpeech(Bundle b); void onBeginningOfSpeech(); void onRmsChanged(float f); void onBufferReceived(byte[] b); void onEndOfSpeech(); void onError(int e); void onResults(Bundle b); void onPartialResults(Bundle b); void onEvent(int t, Bundle b); }
+//// android/speech/RecognizerIntent.java
+package android.speech;
+public class RecognizerIntent { public static final String ACTION_RECOGNIZE_SPEECH = "a", EXTRA_LANGUAGE_MODEL = "b", LANGUAGE_MODEL_FREE_FORM = "c", EXTRA_LANGUAGE = "d", EXTRA_PARTIAL_RESULTS = "e", EXTRA_MAX_RESULTS = "f", EXTRA_PREFER_OFFLINE = "g", EXTRA_CALLING_PACKAGE = "h"; }
+//// android/speech/SpeechRecognizer.java
+package android.speech;
+import android.content.*; import android.os.Bundle; import java.util.*;
+public class SpeechRecognizer { public static final int ERROR_NO_MATCH = 7, ERROR_SPEECH_TIMEOUT = 6; public static final String RESULTS_RECOGNITION = "r"; public static SpeechRecognizer aberto; public static int criados, baixados; public static String tipo; RecognitionListener o;
+  static SpeechRecognizer novo(String t) { criados++; tipo = t; return new SpeechRecognizer(); } public static boolean isRecognitionAvailable(Context c) { return true; } public static SpeechRecognizer createSpeechRecognizer(Context c) { return novo("comum"); }
+  public static boolean isOnDeviceRecognitionAvailable(Context c) { return Mundo.noAparelho; } public static SpeechRecognizer createOnDeviceSpeechRecognizer(Context c) { return novo("aparelho"); } public void triggerModelDownload(Intent i) { baixados++; }
+  public void setRecognitionListener(RecognitionListener o) { this.o = o; } public void startListening(Intent i) { if (aberto != null) throw new IllegalStateException("dois ao mesmo tempo"); aberto = this; o.onReadyForSpeech(null); } public void destroy() { if (aberto == this) aberto = null; }
+  static Bundle b(String t) { Bundle b = new Bundle(); b.l = new ArrayList<>(Arrays.asList(t)); return b; } public static void diz(String t) { SpeechRecognizer x = aberto; if (x == null) throw new IllegalStateException("fechado"); aberto = null; x.o.onResults(b(t)); } public static void parcial(String t) { aberto.o.onPartialResults(b(t)); } public static void erro(int e) { SpeechRecognizer x = aberto; aberto = null; x.o.onError(e); } }
+//// android/speech/tts/UtteranceProgressListener.java
+package android.speech.tts;
+public abstract class UtteranceProgressListener { public abstract void onStart(String i); public abstract void onDone(String i); public abstract void onError(String i); }
+//// android/speech/tts/TextToSpeech.java
+package android.speech.tts;
+import android.content.*;
+public class TextToSpeech { public interface OnInitListener { void onInit(int s); } public static final int SUCCESS = 0, LANG_MISSING_DATA = -1, LANG_NOT_SUPPORTED = -2, QUEUE_FLUSH = 0; UtteranceProgressListener p;
+  public TextToSpeech(Context c, OnInitListener o) { new android.os.Handler(null).post(() -> o.onInit(0)); } public int setLanguage(java.util.Locale l) { return Mundo.semVoz ? -2 : 0; } public int setOnUtteranceProgressListener(UtteranceProgressListener p) { this.p = p; return 0; } public int stop() { return 0; } public void shutdown() { }
+  public int speak(CharSequence t, int q, android.os.Bundle b, String id) { if (android.speech.SpeechRecognizer.aberto != null) throw new IllegalStateException("falou com o microfone aberto"); Mundo.diz("fala:" + t); if (!Mundo.vozMuda) new android.os.Handler(null).postDelayed(() -> p.onDone(id), 2000); return 0; } }
+//// org/json/JSONObject.java
+package org.json;
+import java.util.*;
+public class JSONObject { Map<String, Object> m = new HashMap<>(); public JSONObject put(String k, Object v) { m.put(k, v); return this; } public String optString(String k) { return "" + m.getOrDefault(k, ""); } }
+//// io/github/bielroy/central/Guarda.java
+package io.github.bielroy.central;
+import android.content.*;
+class Guarda { static final String ACESSO = "acesso"; static SharedPreferences p = new SharedPreferences(); static SharedPreferences prefs(Context c) { return p; } static String ler(Context c, String n) { return (String) p.m.get(n); } static void apagar(Context c, String n) { p.m.remove(n); } }
+//// io/github/bielroy/central/Principal.java
+package io.github.bielroy.central;
+class Principal extends android.app.Activity { }
+//// io/github/bielroy/central/Central.java
+package io.github.bielroy.central;
+import org.json.JSONObject;
+class Central { static class SemAcesso extends java.io.IOException { SemAcesso(String m) { super(m); } } static String modo = "ok";
+  static JSONObject pedir(String e, String rota, JSONObject c, String acesso, int prazo) throws java.io.IOException { android.content.Mundo.diz("pedido:" + c.optString("frase")); if (modo.equals("fora")) throw new SemAcesso("x"); if (modo.equals("rede")) throw new java.io.IOException("x"); return new JSONObject().put("texto", "Feito.").put("nome", "Jarvis"); } }
+//// io/github/bielroy/central/Prova.java
+package io.github.bielroy.central;
+import android.content.*; import android.os.*; import android.speech.SpeechRecognizer; import android.app.NotificationManager; import java.util.*;
+public class Prova {
+  static Escuta e; static void ok(boolean b, String o) { System.out.println((b ? "ok " : "FALHOU ") + o); } static boolean aberto() { return SpeechRecognizer.aberto != null; } static String aviso() { return NotificationManager.UM.atual; }
+  static void passa(long ms) throws Exception { for (; ms > 0; ms -= 100) { Handler.passa(Math.min(ms, 100)); } } static String log() { String s = String.join("|", Mundo.log); Mundo.log.clear(); return s; }
+  static void rede() throws Exception { for (int i = 0; i < 200 && Mundo.log.stream().noneMatch(x -> x.startsWith("pedido")); i++) Thread.sleep(5); Thread.sleep(30); passa(100); }
+  static void liga() throws Exception { if (e != null) e.stopSelf(); SpeechRecognizer.aberto = null; Mundo.noAparelho = true; Mundo.semMicrofone = Mundo.vozMuda = false; Central.modo = "ok"; NotificationManager.UM.fim = null; Guarda.p.m.clear(); Guarda.p.m.put("acesso", "x"); Guarda.p.m.put("ligada", true); Guarda.p.m.put("endereco", "http://localhost:8787"); e = new Escuta(); e.onStartCommand(new Intent(), 0, 1); passa(100); Mundo.log.clear(); }
+  public static void main(String[] a) throws Exception {
+    if (a.length > 0) { Scanner s = new Scanner(System.in, "UTF-8"); while (s.hasNextLine()) { String[] l = s.nextLine().split("\t", -1); System.out.println(Conversa.depoisDoNome(l[0], l[1]) + "\t" + Conversa.encerra(l[0], l[1])); } return; }
+    liga(); ok(Escuta.viva && aberto() && SpeechRecognizer.tipo.equals("aparelho") && aviso().contains("Jarvis"), "liga com o reconhecimento do aparelho e diz o que faz");
+    SpeechRecognizer.diz("desliga a tv da sala"); passa(200); SpeechRecognizer.diz("obrigado"); passa(60000); ok(log().isEmpty() && aberto(), "conversa alheia não sai do celular");
+    SpeechRecognizer.diz("Jarvis"); ok(log().equals("sinal:chamou"), "só o nome: dá o sinal"); passa(200); SpeechRecognizer.diz("liga a luz"); rede(); ok(log().equals("sinal:recebi|pedido:liga a luz|fala:Feito.") && !aberto(), "pede, responde e não se escuta"); passa(1000); ok(!aberto(), "microfone fechado enquanto fala"); passa(1700); ok(aberto() && aviso().equals("Ouvindo você"), "segue ouvindo");
+    SpeechRecognizer.diz("e a da cozinha"); rede(); ok(log().contains("pedido:e a da cozinha"), "sem repetir o nome"); passa(3000); passa(5000); SpeechRecognizer.erro(6); passa(3500); ok(log().equals("sinal:fim") && aviso().contains("Esperando"), "o silêncio encerra"); SpeechRecognizer.diz("apaga tudo"); passa(500); ok(log().isEmpty(), "depois de encerrar, só o nome");
+    SpeechRecognizer.diz("Jarvis"); passa(6000); SpeechRecognizer.parcial("eu queria"); passa(2000); SpeechRecognizer.parcial("eu queria saber"); passa(2000); SpeechRecognizer.diz("eu queria saber as horas"); rede(); ok(log().contains("pedido:eu queria saber as horas"), "não corta quem está falando"); passa(3000); SpeechRecognizer.diz("só isso, obrigado"); ok(log().equals("sinal:fim"), "obrigado encerra sem ir para a central");
+    for (int i = 0; i < 30; i++) { passa(31000); if (aberto()) SpeechRecognizer.erro(2); } passa(31000); ok(aberto(), "erro de rede repetido não ensurdece"); SpeechRecognizer.diz("Jarvis, que horas são"); rede(); ok(log().contains("pedido:que horas sao"), "e volta a funcionar"); passa(3000);
+    int n = SpeechRecognizer.criados; passa(61000); passa(2000); ok(SpeechRecognizer.criados > n && aberto(), "reconhecimento travado é trocado");
+    SpeechRecognizer.erro(7); android.media.AudioManager.UM.modo = 2; passa(20000); ok(!aberto() && aviso().contains("ligação"), "numa ligação, solta o microfone"); android.media.AudioManager.UM.modo = 0; passa(6000); ok(aberto(), "e volta depois");
+    Mundo.vozMuda = true; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); passa(9000); ok(aberto(), "voz que não avisa o fim não ensurdece"); Mundo.vozMuda = false; passa(9000); log(); Central.modo = "rede"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); ok(log().contains("fala:Não consegui"), "central fora: avisa"); passa(4000); ok(aberto(), "e segue ouvindo");
+    e.onStartCommand(new Intent(), 0, 2); ok(log().contains("frente") && aberto(), "ligar de novo não duplica");
+    e.onStartCommand(new Intent().setAction(Escuta.PARAR), 0, 3); passa(60000); ok(!Escuta.viva && !aberto() && aviso() == null && PowerManager.presos == 0 && Guarda.p.m.get("ligada").equals(false), "parar solta tudo e não volta sozinha");
+    liga(); Central.modo = "fora"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); ok(!Escuta.viva && !Guarda.p.m.containsKey("acesso") && NotificationManager.UM.fim.contains("Autorize"), "acesso apagado na central: para e esquece");
+    liga(); SpeechRecognizer.erro(13); ok(SpeechRecognizer.baixados == 1 && Escuta.viva, "sem o português: pede para baixar"); passa(61000); ok(aberto(), "e tenta de novo"); SpeechRecognizer.erro(12); ok(!Escuta.viva && NotificationManager.UM.fim.contains("português"), "sem como ter: para e explica");
+    liga(); e.stopSelf(); Mundo.noAparelho = false; Guarda.p.m.put("ligada", true); e = new Escuta(); e.onStartCommand(new Intent(), 0, 1); passa(200); ok(!Escuta.viva && !aberto(), "nunca usa o reconhecimento comum sem a pessoa aceitar"); Guarda.p.m.put("fora", true); e = new Escuta(); e.onStartCommand(new Intent(), 0, 1); passa(200); ok(aberto() && SpeechRecognizer.tipo.equals("comum"), "aceitou: usa");
+    SpeechRecognizer.erro(9); ok(!Escuta.viva && PowerManager.presos == 0, "sem permissão, para"); System.exit(0);
+  }
+}

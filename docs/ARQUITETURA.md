@@ -18,6 +18,7 @@ celular ──(Tailscale, criptografado)──> central no computador de casa
 | Semelhança por conta (TF-IDF), não modelo de IA | Cabe num celular antigo, não baixa nada e dá para explicar cada palpite |
 | Home Assistant por baixo, não por cima | Ele fala com centenas de marcas; pessoas, permissões e conversa ficam aqui |
 | Regras locais antes da IA | Rápido, grátis e funciona sem internet para o que é da rede de casa |
+| Escuta em segundo plano num app Android à parte | O navegador perde o microfone com a tela apagada. O app usa um serviço com notificação e o reconhecimento do próprio Android, sem pagar nem baixar modelo |
 | Microsoft JARVIS não serviu | É da Microsoft, liga modelos de IA entre si e não controla casa |
 
 ## Como ela aprende
@@ -39,4 +40,5 @@ As tabelas mudam por uma lista de migrações em `servidor/banco.js`, cada uma n
 1. Testar com os aparelhos de verdade.
 2. Spotify tocando direto na TV (precisa de conta Premium e de um app no painel do Spotify).
 3. Medidor de energia nos ares, para trocar estimativa por número real.
-4. Microfone fixo na sala, para chamar sem pegar o celular. Um app de celular não ouve com a tela bloqueada.
+4. Conferir a [escuta com a tela apagada](ESCUTA.md) num celular de verdade.
+5. Microfone fixo na sala, para chamar sem depender do celular.

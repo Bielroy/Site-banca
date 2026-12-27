@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { encerra } from '../comum/encerrar.js';
+import { montar as srv } from './ajuda.js';
 
 const url = (p) => new URL(p, import.meta.url), ler = (p) => fs.readFileSync(url(p), 'utf8');
 const { criarEscuta } = await import(`data:text/javascript,${encodeURIComponent(ler('../web/escuta.js').replace("'/comum/entender.js'", `'${url('../comum/entender.js')}'`))}`);
@@ -58,3 +60,31 @@ test('tela apagada solta o microfone e volta ao acender; sessão morta é trocad
 test('resultado repetido do Chrome no Android: espera a frase crescer e pede uma vez', async (t) => { const m = montar(t); await m.ligar(); const x = m.mic; m.diz('Jarvis', true, 0); m.passa(200); m.diz('Jarvis liga', true, 0); m.passa(200); m.diz('Jarvis liga a luz', true, 0); m.passa(800); x.diz('Jarvis liga a luz', true, 0); m.passa(1000); assert.deepEqual(m.tira(), ['chamou', 'pedido:liga a luz']); });
 test('sem permissão para, avisa uma vez e não insiste; desligar vale na hora', async (t) => { const m = montar(t); await m.ligar(); m.mic.erro('not-allowed'); m.passa(60000); assert.deepEqual(m.tira(), ['erro']); assert.equal(m.abertas.length, 0); await m.ligar(); assert.ok(m.mic); m.e.parar(); m.passa(60000); assert.equal(m.abertas.length, 0); });
 test('o app guarda a escuta no aparelho e o cache leva o arquivo novo', () => { const sw = ler('../web/sw.js'); for (const f of ['/escuta.js', '/comum/encerrar.js', '/comum/entender.js']) assert.ok(sw.includes(`'${f}'`), f); });
+
+// ---- segundo plano: o acesso do app Android
+const sha = (x) => crypto.createHash('sha256').update(x).digest('base64url'), SEGREDO = 'segredo-que-so-o-app-tem-0123456789abcdef';
+async function parear(m, quem = m.dono, aparelho = 'Pixel') { const a = await quem.post('/api/escuta/autorizar', { desafio: sha(SEGREDO) }); assert.equal(a.st, 200, JSON.stringify(a.d)); const app = m.cliente(), r = await app.post('/api/escuta/trocar', { codigo: a.d.codigo, verificador: SEGREDO, aparelho }, { origin: '' }); assert.equal(r.st, 200); const h = { authorization: `Bearer ${r.d.token}`, origin: '' }; return { app, h, token: r.d.token, codigo: a.d.codigo, pede: (frase) => app.post('/api/escuta/pedir', { frase }, h) }; }
+test('segundo plano: só nasce com a digital de agora, e o código sozinho não serve', async (t) => {
+  const m = await srv(); t.after(m.fim); const { dono, c } = m, x = m.cliente(), troca = (b) => x.post('/api/escuta/trocar', b).then((r) => r.st);
+  c.db.rodar('UPDATE sessoes SET passkey_em=1'); const r = await dono.post('/api/escuta/autorizar', { desafio: sha(SEGREDO) }); assert.equal(r.st, 401); assert.equal(r.d.reautenticar, true); await dono.digital();
+  for (const d of [undefined, '', 'x', `${sha('a')}=`, { a: 1 }]) assert.equal((await dono.post('/api/escuta/autorizar', { desafio: d })).st, 400);
+  for (const p of ['visitante', 'crianca', 'leitura']) assert.equal((await (await m.gente(p)).post('/api/escuta/autorizar', { desafio: sha(SEGREDO) })).st, 403, p);
+  const novo = async () => (await dono.post('/api/escuta/autorizar', { desafio: sha(SEGREDO) })).d.codigo; let k = await novo(); assert.equal(await troca({ codigo: k, verificador: 'outro' }), 401); assert.equal(await troca({ codigo: k, verificador: SEGREDO }), 401, 'errou uma vez, o código morre');
+  const velho = await novo(); k = await novo(); assert.equal(await troca({ codigo: velho, verificador: SEGREDO }), 401); assert.equal(await troca({ codigo: k, verificador: SEGREDO }), 200); assert.equal(await troca({ codigo: k, verificador: SEGREDO }), 401, 'vale uma vez'); assert.equal(await troca({}), 401);
+  k = await novo(); const real = Date.now; Date.now = () => real() + 6 * 60000; try { assert.equal(await troca({ codigo: k, verificador: SEGREDO }), 401, 'vence em 5 minutos'); } finally { Date.now = real; }
+});
+test('segundo plano: só conversa; ação sensível pede a tela; não abre outra porta nem serve de Siri', async (t) => {
+  const m = await srv(); t.after(m.fim); const { dono, c } = m; m.ap('TV da sala', 'tv', 'Sala'); const gel = m.ap('Geladeira', 'geladeira'); for (const n of ['A', 'B', 'C', 'D']) m.ap(`Luz ${n}`, 'luz'); const e = await parear(m);
+  assert.match((await e.pede('liga a tv')).d.texto, /ligad/); assert.match((await e.pede('bota a geladeira em 5 graus')).d.texto, /pelo app/); assert.match((await e.pede('apaga todas as luzes')).d.texto, /pelo app/); assert.equal((await c.casa.lerEstado(c.casa.aparelho(gel))).temperatura, 3); assert.equal(c.db.um('SELECT COUNT(*) n FROM pendencias').n, 0);
+  for (const [a, r] of [['get', '/api/inicio'], ['get', '/api/escuta'], ['post', '/api/comando'], ['post', '/api/conversa'], ['post', '/api/confirmar'], ['post', '/api/atalho'], ['post', '/api/escuta/autorizar']]) assert.equal((await (a === 'get' ? e.app.get(r, e.h) : e.app.post(r, { frase: 'liga a tv' }, { ...e.h, origin: c.origem }))).st, 401, r);
+  const siri = (await dono.post('/api/atalhos', { nome: 'Siri' })).d.token; assert.equal((await e.app.post('/api/escuta/pedir', { frase: 'liga a tv' }, { authorization: `Bearer ${siri}` })).st, 401);
+  await dono.post('/api/atalhos/apagar'); assert.equal((await e.pede('que horas são')).st, 200, 'apagar a Siri não derruba a escuta'); const l = (await dono.get('/api/auditoria')).d; assert.ok(l.some((x) => x.origem === 'segundo plano' && /ligar/.test(x.oque)));
+  assert.ok(!JSON.stringify([c.db.todos('SELECT * FROM atalhos'), l, (await dono.get('/api/escuta')).d]).includes(e.token), 'o acesso não fica guardado aberto');
+  assert.match((await e.pede('como faz bolo de cenoura')).d.texto, /abra a central/); assert.match((await e.pede('liga a luz')).d.texto, /Luz A.*Luz B/, 'as opções são ditas em voz alta');
+});
+test('segundo plano: cai na hora ao apagar, sair do app, remover a pessoa ou ficar esquecido', async (t) => {
+  const m = await srv(); t.after(m.fim); const { dono, c } = m, st = async (e) => (await e.pede('que horas são')).st; let e = await parear(m), outro = await parear(m, dono, 'Outro'); const mor = await m.gente('morador'), dela = await parear(m, mor);
+  const l = (await dono.get('/api/escuta')).d; assert.deepEqual(l.map((x) => x.nome), ['Pixel', 'Outro']); assert.deepEqual(Object.keys(l[0]).sort(), ['criado', 'id', 'nome', 'usado']); c.db.rodar('UPDATE sessoes SET passkey_em=1'); await mor.post('/api/escuta/apagar', { id: l[0].id }); assert.equal(await st(e), 200, 'ninguém apaga o de outra pessoa'); assert.equal((await dono.post('/api/escuta/apagar', { id: l[0].id })).st, 200, 'apagar não pede digital'); assert.equal(await st(e), 401); assert.equal(await st(outro), 200);
+  assert.equal((await outro.app.post('/api/escuta/sair', {}, outro.h)).st, 200); assert.equal(await st(outro), 401); assert.equal(await st(dela), 200); await dono.digital(); await dono.post('/api/pessoas/remover', { id: (await mor.get('/api/inicio')).d.eu.id }); assert.equal(await st(dela), 401);
+  e = await parear(m); c.db.rodar('UPDATE atalhos SET usado=?', Date.now() - 31 * 86400000); assert.equal(await st(e), 401); c.contas.limpar(); assert.equal((await dono.get('/api/escuta')).d.length, 0);
+});

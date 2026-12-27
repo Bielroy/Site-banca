@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atributos públicos do Android que o android.jar usado para montar (API 23) ainda não tinha.
+     Os números são os de https://developer.android.com/reference/android/R.attr -->
+<resources>
+  <public type="attr" name="networkSecurityConfig" id="0x01010527" />
+  <public type="attr" name="foregroundServiceType" id="0x01010599" />
+  <attr name="networkSecurityConfig" format="reference" />
+  <attr name="foregroundServiceType" format="integer" />
+</resources>

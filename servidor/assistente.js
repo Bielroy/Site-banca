@@ -45,6 +45,13 @@ function humorDe(r) {
   if (st.length) return st.every((x) => x === 'confirmado') ? 'feliz' : 'atento'; return r.cena ? 'feliz' : /\?\s*$/.test(r.texto || '') ? 'duvida' : 'neutro';
 }
 
+export const SEGUNDO_PLANO = 'segundo plano';
+/** A resposta para quem só ouve: nada de prometer o que só aparece na tela. */
+export function semTela(r) {
+  if (r.cena) return `${r.cena.titulo}: para ver os passos, abra a central.`; if (r.abrir === 'camera') return 'A câmera só aparece na tela. Abra a central.'; if (r.rascunho) return 'Rotina nova só na tela, para você conferir. Peça de novo com a central aberta.';
+  const t = r.texto.replace('Toque para abrir.', 'Para tocar, peça com a central aberta.'), faltam = (r.opcoes || []).filter((o) => !t.includes(o)); return faltam.length ? `${t} ${faltam.join(', ou ')}?` : t;
+}
+
 export function criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, pesquisa, habitos = null, env = process.env, registro = criarRegistro() }) {
   const nome = () => db.ajuste('nome', 'Jarvis');
 
@@ -227,7 +234,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     frase = String(frase || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 400); if (!frase) throw erro(400, 'Não ouvi nada.');
     if (db.ajuste('voz_pausada', false)) return { texto: 'A conversa está pausada pelo dono. Os botões continuam funcionando.', humor: 'atento' };
     // A conversa dura horas; o "ele" e o "sim", só alguns minutos.
-    const conversa = conversas.abrir(pessoa.id, sessao?.hash || `atalho:${pessoa.id}`), c = conversa.curta; let crua = frase; // crua: com acento, para a IA
+    const conversa = conversas.abrir(pessoa.id, sessao?.hash || `${origem === SEGUNDO_PLANO ? 'escuta' : 'atalho'}:${pessoa.id}`), c = conversa.curta; let crua = frase; // crua: com acento, para a IA
     frase = depoisDoNome(frase, nome(), true) || frase;
     if (!palpite) {
       const q = c.quis && Date.now() - c.quis.em < QUIS ? c.quis : null, t = limpar(frase).replace(/,/g, ''), ens = c.ensinada && Date.now() - c.ensinada.em < QUIS ? c.ensinada.f : null; c.quis = c.ensinada = null;

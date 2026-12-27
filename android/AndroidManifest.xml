@@ -1,12 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.bielroy.central" android:versionCode="2" android:versionName="0.1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.bielroy.central" android:versionCode="3" android:versionName="0.2.0">
   <uses-permission android:name="android.permission.INTERNET" />
-  <application android:label="Central da casa" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-    <activity android:name=".Principal" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
+  <!-- Daqui para baixo, só para a escuta em segundo plano, que vem desligada -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <queries>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+    <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+  </queries>
+  <application android:label="Central da casa" android:icon="@mipmap/icone" android:allowBackup="false" android:networkSecurityConfig="@xml/rede" android:theme="@android:style/Theme.Material.NoActionBar">
+    <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- A volta do navegador depois da digital. O código que chega aqui só serve junto com o segredo que este app guardou. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="centraldacasa" android:host="escuta" />
+      </intent-filter>
     </activity>
+    <!-- 0x80 = microphone. Em número porque o aapt daqui não conhece o nome -->
+    <service android:name=".Escuta" android:exported="false" android:foregroundServiceType="0x80" />
   </application>
 </manifest>
