@@ -63,3 +63,11 @@ test('restaurar depois de queda forçada: o que só estava no diário do banco t
   const p = spawn(process.execPath, ['--input-type=module', '-e', `import { abrirBanco } from ${JSON.stringify(new URL('../servidor/banco.js', import.meta.url).href)}; const b = abrirBanco(${JSON.stringify(banco)}); b.ajustar('ultima', 'sim'); console.log('pronto'); setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'ignore'] }), saiu = new Promise((r) => p.on('exit', r)); await new Promise((r) => p.stdout.once('data', r));
   assert.throws(() => restaurar(arq, d, {}), /ligar\.sh parar/, 'outro processo usando o banco, sem porta aberta'); p.kill('SIGKILL'); await saiu; restaurar(arq, d, {}); const b = abrirBanco(path.join(d, antes(d)[0])); assert.equal(b.ajuste('ultima'), 'sim'); b.fechar();
 });
+test('Node 22.13 a 22.15 (sem isTransaction): a transação que falha volta atrás, a de dentro funciona e a migração desfaz', (t) => {
+  class Banco { constructor(a) { return new Proxy(new DatabaseSync(a), { get: (o, k) => (k === 'isTransaction' ? undefined : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) }); } }
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'node-')), f = path.join(d, 'casa.db'), db = abrirBanco(f, { Banco }); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  assert.throws(() => db.transacao(() => { db.ajustar('a', 1); throw new Error('ops'); }), /ops/); assert.equal(db.ajuste('a'), null);
+  db.transacao(() => { db.ajustar('b', 1); db.transacao(() => db.ajustar('c', 1)); }); assert.deepEqual([db.ajuste('b'), db.ajuste('c')], [1, 1]);
+  assert.throws(() => db.transacao(() => { db.ajustar('b', 2); db.transacao(() => { throw new Error('dentro'); }); }), /dentro/); assert.equal(db.ajuste('b'), 1); db.fechar();
+  assert.throws(() => abrirBanco(f, { Banco, migracoes: [...MIGRACOES, (x) => { x.exec('CREATE TABLE nova (a)'); throw new Error('migração ruim'); }] }), /migração ruim/); const de = abrirBanco(f); assert.equal(de.um("SELECT COUNT(*) n FROM sqlite_master WHERE name='nova'").n, 0); de.fechar();
+});

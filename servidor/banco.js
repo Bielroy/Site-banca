@@ -53,6 +53,9 @@ export function semConversas(copia) {
   try { if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversas'").get()) db.exec('PRAGMA journal_mode=DELETE; DELETE FROM conversas; VACUUM'); } finally { db.close(); }
 }
 
+/** Falhou no meio: volta tudo. O próprio SQLite pode já ter voltado. (db.isTransaction não serve: só existe a partir do Node 22.16.) */
+const desfazer = (db) => { try { db.exec('ROLLBACK'); } catch { /* já tinha voltado */ } };
+
 function migrar(db, arquivo, migracoes) {
   const versao = () => db.prepare('PRAGMA user_version').get().user_version, soltas = () => db.prepare('PRAGMA foreign_key_check').all().length, alvo = migracoes.length;
   if (versao() > alvo) throw new Error('O banco é de uma versão mais nova da central. Atualize o programa (git pull) antes de ligar.');
@@ -71,15 +74,15 @@ function migrar(db, arquivo, migracoes) {
           db.exec(`PRAGMA user_version=${v + 1}`);
         }
         db.exec('COMMIT');
-      } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+      } catch (e) { desfazer(db); throw e; }
     }
   } finally { db.exec('PRAGMA foreign_keys=ON'); }
 }
 
-export function abrirBanco(arquivo, { migracoes = MIGRACOES } = {}) {
-  const db = new DatabaseSync(arquivo);
+export function abrirBanco(arquivo, { migracoes = MIGRACOES, Banco = DatabaseSync } = {}) {
+  const db = new Banco(arquivo);
   try { db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON'); migrar(db, arquivo, migracoes); } catch (e) { db.close(); throw e; }
-  const cache = new Map();
+  const cache = new Map(); let dentro = false;
   const st = (sql) => { if (!cache.has(sql)) cache.set(sql, db.prepare(sql)); return cache.get(sql); };
   return {
     um: (sql, ...p) => st(sql).get(...p), todos: (sql, ...p) => st(sql).all(...p), rodar: (sql, ...p) => st(sql).run(...p),
@@ -87,9 +90,9 @@ export function abrirBanco(arquivo, { migracoes = MIGRACOES } = {}) {
     ajustar: (k, v) => st('INSERT INTO ajustes VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor').run(k, JSON.stringify(v)),
     /** Tudo ou nada. Só para passos síncronos: esperar algo aqui dentro misturaria pedidos de outras pessoas na mesma transação. */
     transacao(fn) {
-      if (db.isTransaction) return fn(); // já está dentro de uma
-      db.exec('BEGIN IMMEDIATE');
-      try { const r = fn(); if (typeof r?.then === 'function') throw new Error('Transação não pode esperar.'); db.exec('COMMIT'); return r; } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+      if (dentro) return fn(); // já está dentro de uma
+      db.exec('BEGIN IMMEDIATE'); dentro = true;
+      try { const r = fn(); if (typeof r?.then === 'function') throw new Error('Transação não pode esperar.'); db.exec('COMMIT'); return r; } catch (e) { desfazer(db); throw e; } finally { dentro = false; }
     },
     fechar: () => db.close(),
   };
