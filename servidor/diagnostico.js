@@ -10,6 +10,7 @@ export function criarDiagnostico({ db, casa, cameras, copias, registro, livre })
       banco: { versao: db.um('PRAGMA user_version').user_version, inteiro }, copia: copias.ultima(), sessoes: n('SELECT COUNT(*) n FROM sessoes WHERE vence>?', agora), conversas: n('SELECT COUNT(*) n FROM conversas WHERE vence>?', agora),
       aparelhos: { total: aps.length, semResposta: aps.filter((a) => { const s = casa.estados.get(a.id); return !!s?.erro || !!s?.estado?.semResposta; }).length },
       ia: { ...db.um('SELECT COALESCE(SUM(chamadas),0) chamadas,COALESCE(SUM(falhas),0) falhas,COALESCE(SUM(estimada),0) estimada,COALESCE(SUM(entrada),0) entrada,COALESCE(SUM(saida),0) saida FROM uso_ia_dia WHERE dia=?', diaLocal()) },
+      tarefas: n('SELECT COUNT(*) n FROM tarefas WHERE vence>?', agora),
       ...registro.ver(),
     };
   };
