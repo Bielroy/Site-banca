@@ -5,6 +5,7 @@ import { interpretar, lembrar, sugerir } from './comum/contexto.js';
 import { acharCena, pedeCena, SEI_DE_COR } from './comum/cenas.js';
 import { aprender, avisos } from './comum/aprender.js';
 import { pintarTv, CSS_TV } from './comum/tv.js';
+import { desenho } from './formas.js';
 const nid = () => Math.random().toString(36).slice(2, 9), copia = (x) => JSON.parse(JSON.stringify(x));
 const S = {
   eu: { id: 'g', nome: 'Alex', papel: 'dono' }, ctx: {}, mem: {}, pend: null, nome: 'Jarvis', aj: { tarifa: 0.95, dias: 15, soMovimento: true, vozPausada: false, aprender: true, semanal: false, internet: true, cidade: '' },
@@ -52,6 +53,7 @@ function conversa(frase) {
   if (pedeCena(frase)) return { texto: `Na demonstração eu sei: ${SEI_DE_COR.join(', ')}. Outras receitas pedem a IA ligada.` };
   return { texto: 'Esse vai para a IA, que fica desligada na demonstração. Tente "liga a TV" ou "bota o ar do quarto em 21".' };
 }
+const passoTv = ({ passo, tempo }) => { const p = tempo && S.cena.cena.passos[tempo.passo]; Object.assign(S.cena, { i: passo, tempo: p ? { nome: p.texto, fim: Date.now() + tempo.falta } : null }); };
 globalThis.CASA_API = async (metodo, rota, c = {}) => {
   await new Promise((r) => setTimeout(r, 120)); const u = new URL(rota, 'http://x'), k = `${metodo} ${u.pathname}`;
   const D = ['ver_energia', 'ver_camera', 'ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'auditoria', 'diagnostico', 'rotinas', 'habitos', 'analisar', 'atalhos'];
@@ -59,6 +61,9 @@ globalThis.CASA_API = async (metodo, rota, c = {}) => {
     case 'GET /api/inicio': return { eu: { ...S.eu, papelNome: PAPEIS[S.eu.papel], pode: Object.fromEntries(D.map((d) => [d, pode(S.eu, d)])) }, nome: S.nome, aparelhos: listar(), demo: true, ...(pode(S.eu, 'habitos') ? { habitos: hab() } : {}) };
     case 'GET /api/habitos': return hab(); case 'POST /api/habitos/esquecer': EV.length = RESP.length = 0; OBS.clear(); return {};
     case 'POST /api/habitos/responder': { const h = hab(), s = h.sugestoes.find((x) => x.id === c.id), a = h.avisos.find((x) => x.id === c.id); RESP.push({ base: s?.base || a?.id, min: s?.min || 0, tipo: (s || a)?.tipo, resposta: c.resposta, em: Date.now() }); return {}; }
+    case 'POST /api/cena/mostrar': { S.cena = { cena: c.cena, ...c }; const r = pedir([{ aparelhoId: c.aparelhoId, acao: 'mostrar', valor: 'cena' }], 'botao'), naTv = ap('tv')?.estado.tela === 'cena'; if (!naTv) S.cena = null; else passoTv(c); return { ...r, naTv }; }
+    case 'POST /api/cena/passo': { const naTv = !!S.cena && ap('tv')?.estado.tela === 'cena'; if (naTv) passoTv(c); return { naTv }; }
+    case 'POST /api/cena/fechar': { S.cena = null; if (ap('tv')?.estado.tela === 'cena') ap('tv').estado.tela = null; return {}; }
     case 'POST /api/comando': return pedir([c], 'botao'); case 'POST /api/confirmar': { const p = S.pend; S.pend = null; return p?.id === c.id ? pedir(p.itens, 'botao', false, true) : erro('Esse pedido venceu. Peça de novo.'); }
     case 'POST /api/conversa': return conversa(c.frase); case 'GET /api/energia': return energia(u.searchParams.get('periodo'));
     case 'GET /api/rotinas': return copia(S.rotinas); case 'POST /api/rotinas': S.rotinas.push({ id: nid(), dias: [], ...c, frase: c.frase || c.nome }); return {}; case 'POST /api/rotinas/usar': return pedir(S.rotinas.find((r) => r.id === c.id).acoes, 'rotina'); case 'POST /api/rotinas/apagar': S.rotinas = S.rotinas.filter((r) => r.id !== c.id); return {};
@@ -78,7 +83,7 @@ const tvd = document.createElement('div'); tvd.id = 'tvdemo'; tvd.hidden = true;
 globalThis.CASA_NATV = () => {
   const oque = ap('tv')?.estado.tela, novo = oque && oque !== antes; antes = oque; tvd.hidden = !oque; if (!oque) return;
   const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), c = ap('cam');
-  tvd.innerHTML = `<div>${pintarTv({ oque, hora, mes: energia('mes'), hoje: energia('hoje'), aparelhos: S.ap.filter((a) => a.tipo !== 'camera'), cameras: [{ nome: c?.nome, ok: c?.estado.gravando, src: CASA_QUADRO(), motivo: 'Câmera pausada' }] })}</div><p class="leg">Assim ficaria na TV da sala. Diga "tira da tela" para fechar.</p>`;
+  tvd.innerHTML = `<div>${pintarTv({ oque, hora, ...(S.cena && oque === 'cena' ? { cena: S.cena.cena, i: S.cena.i, tempo: S.cena.tempo && { ...S.cena.tempo, agora: Date.now() }, figura: desenho(S.cena.cena.passos[S.cena.i].forma) || (S.cena.cena.passos[S.cena.i].icone ? '' : desenho('lampada')) } : {}), mes: energia('mes'), hoje: energia('hoje'), aparelhos: S.ap.filter((a) => a.tipo !== 'camera'), cameras: [{ nome: c?.nome, ok: c?.estado.gravando, src: CASA_QUADRO(), motivo: 'Câmera pausada' }] })}</div><p class="leg">Assim ficaria na TV da sala. Diga "tira da tela" para fechar.</p>`;
   tvd.firstChild.style.fontSize = `${tvd.firstChild.clientWidth / 60}px`; if (novo) scrollTo({ top: 0 });
 };
 setInterval(globalThis.CASA_NATV, 1000);

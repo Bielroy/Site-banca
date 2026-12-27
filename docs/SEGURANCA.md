@@ -4,7 +4,7 @@
 
 - **Sem senha.** Entrada com Face ID, digital ou bloqueio de tela (passkey). O link de convite vale 24 horas, uma vez só.
 - **Sem porta aberta para a internet.** A central só escuta no próprio computador. O Tailscale leva até os celulares autorizados.
-- **Exceção curta para a TV.** Enquanto algo está sendo mostrado (até 10 minutos), abre uma porta só na rede de casa, que atende apenas o IP da TV e entrega apenas aquela tela. Esse trecho não é criptografado: alguém já dentro do seu Wi-Fi, com conhecimento técnico, poderia tentar ver. Quem não pode ver a câmera no celular também não consegue pôr na TV.
+- **Exceção curta para a TV.** Enquanto algo está sendo mostrado (até 10 minutos), abre uma porta só na rede de casa, que atende apenas o IP da TV e entrega apenas aquela tela. Esse trecho não é criptografado: alguém já dentro do seu Wi-Fi, com conhecimento técnico, poderia tentar ver. Quem não pode ver a câmera no celular também não consegue pôr na TV. Numa receita, cada passo novo renova os 10 minutos, se a pessoa ainda puder usar a TV; só o celular que abriu a receita muda o passo, e a TV só recebe texto e desenho, sem nenhum botão.
 - **Escuta pelo nome** é opcional e vem desligada. Voz nunca confirma ação sensível: isso exige toque na tela.
 - **Um caminho só.** Botão, voz, IA, rotina e Siri passam pela mesma regra no servidor (`comum/politica.js`). O que não está liberado é negado.
 - **A IA só propõe.** Não vê senhas, não confirma nada e não acessa gravação, convite nem ajuste. Mudar mais de 3 aparelhos de uma vez pede confirmação na tela.

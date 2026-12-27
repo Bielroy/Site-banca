@@ -87,6 +87,8 @@ Se a TV Samsung pedir permissão toda vez: Configurações > Geral > Gerenciador
 
 Diga "me ensina a fazer um bolo de cenoura". O rosto se divide e as bolinhas montam cada passo. Durante a receita: "próximo", "volta", "repete", "passo 8", "quanto de açúcar?", "marca o tempo", "fecha".
 
+Para ver também na TV, toque em **Ver na TV** ou diga "mostra na TV". Ela acompanha o passo e o cronômetro do celular; "tira da TV" ou "fecha" encerram. Precisa da TV cadastrada pela conexão direta. Se você ficar 10 minutos no mesmo passo, a imagem sai da TV: a receita e o tempo continuam no celular, e um toque em **Ver na TV** traz de volta.
+
 Bolo de cenoura, brigadeiro e omelete funcionam sem internet. Qualquer outra receita, conserto ou explicação precisa da `ANTHROPIC_API_KEY`.
 
 Com a IA ligada, a central guarda o seu jeito de falar: a frase nova que deu certo passa a funcionar na hora, sem IA. Se ela errar, diga "não" logo depois e ela esquece. "Lembra que..." guarda uma anotação sua, e "esquece tudo" apaga as anotações, os jeitos de falar e as conversas guardadas (elas duram 4 horas).

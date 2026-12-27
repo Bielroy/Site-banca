@@ -1,7 +1,7 @@
 // O rosto da assistente: uma cabeça 3D feita de pontos, calculada aqui mesmo. Sem imagem, sem biblioteca, sem internet.
 // Numa cena, parte das bolinhas vira um rosto pequeno no canto e o resto monta objetos (formas.js).
 // Estados: calmo, ouvindo, pensando (o rosto se desfaz em esfera) e falando (a boca segue as letras do texto).
-import { forma as montarForma } from '/formas.js';
+import { forma as montarForma, DE_CIMA } from '/formas.js';
 const g = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -37,8 +37,6 @@ function montar(linhas) {
 const BOCA = { a: [1, 0.62], e: [0.6, 0.85], i: [0.32, 1], o: [0.8, 0.4], u: [0.42, 0.28], m: [0, 0.6], b: [0, 0.6], p: [0, 0.6], f: [0.12, 0.7], v: [0.12, 0.7], ' ': [0.05, 0.6] }, MEIO = [0.26, 0.66], LETRAS = 14.5;
 const formato = (c) => (c ? BOCA[c.normalize('NFD')[0].toLowerCase()] || (/[.,!?;:]/.test(c) ? [0, 0.6] : MEIO) : [0, 0.6]);
 
-// Objetos vistos um pouco de cima, para aparecer o que tem dentro
-const DE_CIMA = new Set(['panela', 'frigideira', 'tigela', 'forma', 'prato', 'barra', 'bolo', 'cubos', 'bolinhas', 'ovos', 'copo', 'fogo']);
 const passa = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 export function criarRosto(tela, { aoMudar = () => {} } = {}) {

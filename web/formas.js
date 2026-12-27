@@ -98,3 +98,17 @@ export function forma(nome, icone = '') {
   feitas.set(k, f); return f;
 }
 export const NOMES = Object.keys(LISTA);
+/** Objetos vistos um pouco de cima, para aparecer o que tem dentro. */
+export const DE_CIMA = new Set(['panela', 'frigideira', 'tigela', 'forma', 'prato', 'barra', 'bolo', 'cubos', 'bolinhas', 'ovos', 'copo', 'fogo']);
+const desenhos = new Map();
+/** O objeto parado, em SVG leve, para a TV: ela é fraca demais para animar milhares de bolinhas. '' = não existe. */
+export function desenho(nome) {
+  if (!Object.hasOwn(LISTA, nome || '')) return ''; if (desenhos.has(nome)) return desenhos.get(nome);
+  const N = 5, lotes = [0, 1].map(() => Array.from({ length: N }, () => '')), gy = 0.35, a = DE_CIMA.has(nome) ? 0.5 : 0.16, oc = Math.cos(gy), os = Math.sin(gy), tc = Math.cos(a), ts = Math.sin(a);
+  for (const [x, y, z, nx, ny, nz, q, j] of forma(nome)) { // mesma conta de rosto.js
+    const x1 = x * oc + z * os, z1 = -x * os + z * oc, z2 = y * ts + z1 * tc, k = 3.6 / (3.6 - z2), a1 = nx * oc + nz * os, a3 = -nx * os + nz * oc, b1 = ny * tc - a3 * ts, b3 = ny * ts + a3 * tc; if (!j && b3 <= -0.02) continue;
+    const luz = j ? 0.6 : 0.16 + 0.84 * Math.min(1, Math.max(0, a1 * -0.5 + b1 * 0.52 + b3 * 0.69)) ** 1.5; lotes[q ? 1 : 0][Math.min(N - 1, Math.floor(luz * N))] += `M${Math.round(500 + x1 * 340 * k)} ${Math.round(500 - (y * tc - z1 * ts) * 340 * k)}h0`;
+  }
+  const s = `<svg viewBox="0 0 1000 1000" fill="none" stroke-linecap="round" stroke-width="11">${lotes.map((l, q) => l.map((d, i) => (d ? `<path stroke="${q ? '#ff6a3d' : '#f4f1ec'}" stroke-opacity="${(0.25 + (i + 1) / N * 0.75).toFixed(2)}" d="${d}"/>` : '')).join('')).join('')}</svg>`;
+  desenhos.set(nome, s); return s;
+}

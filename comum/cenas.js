@@ -75,6 +75,8 @@ export function comandoCena(frase, cena, i = 0) {
   if (/^(volta|voltar|anterior|passo anterior|volta um( passo)?)$/.test(t)) return { vai: -1 };
   if (/^(repete|repetir|de novo|como e|o que|fala de novo|nao entendi)$/.test(t)) return { vai: 0 };
   if (/^(do comeco|do inicio|comeca de novo|recomeca)$/.test(t)) return { para: 0 };
+  if (/^(tira|tirar|tire|some)( isso| a receita)? (da|de) (tv|teve|televisao|tela)$/.test(t)) return { tv: false };
+  if (/^(mostra|mostrar|mostre|passa|poe|ponha|bota|bote|coloca|coloque|joga|manda|projeta|quero ver)( isso| isto| a receita| o passo a passo| os passos| a explicacao)? (na|pra|para a|em) (tv|teve|televisao|telona|telao|tela da tv)\b/.test(t)) return { tv: true };
   if (/^(para|parar|fecha|fechar|sai|sair|chega|cancela|encerra|acabou)( a receita| tudo)?$/.test(t)) return { fecha: true };
   if (/^(marca|marcar|conta|inicia|comeca|liga|dispara)( o)? (tempo|timer|relogio|cronometro)$/.test(t) && cena.passos[i]?.minutos) return { tempo: true };
   if (/^quanto (tempo )?falta$/.test(t)) return { falta: true };

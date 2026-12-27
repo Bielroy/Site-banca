@@ -72,7 +72,7 @@ const estadoTexto = (a) => {
   const e = a.estado; if (a.fora || !e) return 'Sem resposta';
   if (a.tipo === 'geladeira') return [e.temperatura != null && `${n1(e.temperatura)} °C`, e.porta && `porta ${e.porta}`].filter(Boolean).join(', ') || 'Funcionando';
   if (a.tipo === 'camera') return e.gravando ? (e.aviso ? 'Sem guardar gravações' : 'Gravando') : e.problema || 'Pausada';
-  if (e.tela) return `Na tela: ${{ camera: 'câmera', energia: 'energia', casa: 'painel' }[e.tela]}`;
+  if (e.tela) return `Na tela: ${{ camera: 'câmera', energia: 'energia', casa: 'painel', cena: 'passo a passo' }[e.tela]}`;
   if (!e.ligado) return 'Desligado'; if (a.tipo === 'ar') return `${e.temperatura != null ? n1(e.temperatura) + ' °C' : 'Ligado'}${e.vento === 'sem vento' ? ', sem vento' : ''}`;
   return e.volume != null ? `Volume ${e.volume}` : 'Ligado';
 };
@@ -243,17 +243,31 @@ let cena = null, sono = null; const quadroCena = $('.cena', jarvis);
 const relogio = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const faltaDe = (t) => `Cancelar ${relogio(Math.max(0, (t.fim - Date.now()) / 1000))} (${t.nome})`;
 function abrirCena(c) {
-  c = validarCena(c); if (!c) return; if (cena) fecharCena(); cena = { ...c, i: 0, mudo: false, tempo: null, saiDoPalco: !document.body.classList.contains('palco') }; clearTimeout(falaT); fala.hidden = true; if (folha.open) folha.close();
+  c = validarCena(c); if (!c) return; if (cena) fecharCena(); cena = { ...c, i: 0, mudo: false, tempo: null, tv: null, vez: 0, saiDoPalco: !document.body.classList.contains('palco') }; clearTimeout(falaT); fala.hidden = true; if (folha.open) folha.close();
   if (aba !== 'casa') { aba = 'casa'; abas(); mostrar(); } entrarNoPalco(); document.body.classList.add('emcena'); quadroCena.hidden = false; liberarSom(); navigator.wakeLock?.request('screen').then((w) => { if (cena) sono = w; else w.release(); }).catch(() => {}); passoCena(0);
 }
-function fecharCena() { if (!cena) return; clearInterval(cena.tempo?.bate); clearTimeout(cena.anda); const sai = cena.saiDoPalco; cena = null; sono?.release?.().catch(() => {}); sono = null; calarVoz(); rosto.calar(); rosto.formar(null); quadroCena.hidden = true; document.body.classList.remove('emcena'); if (sai) sairDoPalco(); if (escuta?.ligada) escuta.voltar(false); }
+function fecharCena() { if (!cena) return; if (cena.tv) api('POST', '/api/cena/fechar').catch(() => {}); clearInterval(cena.tempo?.bate); clearTimeout(cena.anda); const sai = cena.saiDoPalco; cena = null; sono?.release?.().catch(() => {}); sono = null; calarVoz(); rosto.calar(); rosto.formar(null); quadroCena.hidden = true; document.body.classList.remove('emcena'); if (sai) sairDoPalco(); if (escuta?.ligada) escuta.voltar(false); }
 function pintarCena() {
   const p = cena.passos[cena.i], n = cena.passos.length, t = cena.tempo;
-  quadroCena.innerHTML = `<p class="onde">${esc(cena.titulo)}, passo ${cena.i + 1} de ${n}</p><div class="trilho" aria-hidden="true">${cena.passos.map((_, k) => `<i class="${k <= cena.i ? 'foi' : ''}"></i>`).join('')}</div><h2>${esc(p.texto)}</h2><p class="dito" aria-live="polite">${esc(p.fala)}</p>${t || p.minutos ? `<button class="bt leve cheio" data-a="cenatempo">${ic('rotinas')}<span id="falta">${t ? esc(faltaDe(t)) : `Marcar ${n1(p.minutos)} ${p.minutos > 1 ? 'minutos' : 'minuto'}`}</span></button>` : ''}<div class="fila"><button class="bt leve" data-a="cenavai" data-v="-1" ${cena.i ? '' : 'disabled'}>Voltar</button><button class="bt leve" data-a="cenavai" data-v="0">Repetir</button><button class="bt forte" data-a="cenavai" data-v="1">${cena.i === n - 1 ? 'Terminar' : 'Próximo'}</button></div><button class="mudo" data-a="cenamudo" aria-pressed="${cena.mudo}">${cena.mudo ? 'Ligar a voz' : 'Tirar a voz'}</button>`;
+  quadroCena.innerHTML = `<p class="onde">${esc(cena.titulo)}, passo ${cena.i + 1} de ${n}</p><div class="trilho" aria-hidden="true">${cena.passos.map((_, k) => `<i class="${k <= cena.i ? 'foi' : ''}"></i>`).join('')}</div><h2>${esc(p.texto)}</h2><p class="dito" aria-live="polite">${esc(p.fala)}</p>${t || p.minutos ? `<button class="bt leve cheio" data-a="cenatempo">${ic('rotinas')}<span id="falta">${t ? esc(faltaDe(t)) : `Marcar ${n1(p.minutos)} ${p.minutos > 1 ? 'minutos' : 'minuto'}`}</span></button>` : ''}<div class="fila"><button class="bt leve" data-a="cenavai" data-v="-1" ${cena.i ? '' : 'disabled'}>Voltar</button><button class="bt leve" data-a="cenavai" data-v="0">Repetir</button><button class="bt forte" data-a="cenavai" data-v="1">${cena.i === n - 1 ? 'Terminar' : 'Próximo'}</button></div><button class="mudo" data-a="cenamudo" aria-pressed="${cena.mudo}">${cena.mudo ? 'Ligar a voz' : 'Tirar a voz'}</button>${botoesTv()}`;
+}
+// A mesma cena na TV: o celular manda o passo e o tempo; quem desenha lá é a central.
+const tvsDaCena = () => E.aparelhos.filter((a) => a.tipo === 'tv' && a.acoes.includes('mostrar')).slice(0, 3);
+function botoesTv() { const l = tvsDaCena(), t = cena.tv; return (t ? `<button class="mudo" data-a="cenatv" ${t.abrindo ? 'disabled' : ''}>${t.abrindo ? 'Abrindo na TV...' : 'Tirar da TV'}</button>` : l.map((a) => `<button class="mudo" data-a="cenatv" data-v="${a.id}">${l.length > 1 ? `Ver em ${esc(a.nome)}` : 'Ver na TV'}</button>`).join('')) + (cena.avisoTv ? `<p class="mini" role="status">${esc(cena.avisoTv)}</p>` : ''); }
+const ondeCena = (c) => ({ passo: c.i, tempo: c.tempo ? { passo: c.tempo.passo, falta: Math.max(0, c.tempo.fim - Date.now()) } : null });
+async function cenaNaTv(id) {
+  const c = cena; if (c.tv) { if (c.tv.abrindo) return; c.tv = null; c.avisoTv = ''; pintarCena(); return void api('POST', '/api/cena/fechar').catch(() => {}); }
+  if (!id) return; c.tv = { id, abrindo: true }; c.avisoTv = ''; pintarCena(); const { titulo, passos } = c;
+  try { const r = await api('POST', '/api/cena/mostrar', { aparelhoId: id, cena: { titulo, passos }, ...ondeCena(c) }), x = r.resultados[0]; if (cena !== c) return; aplicar(r); c.tv = r.naTv ? { id } : null; c.avisoTv = x.status === 'confirmado' ? '' : r.texto; globalThis.CASA_NATV?.(); } catch (e) { c.tv = null; c.avisoTv = e.message; }
+  if (cena === c) { pintarCena(); passarParaTv(); }
+}
+/** Leva o passo de agora para a TV. Sem resposta, a receita segue no celular. */
+function passarParaTv() {
+  const c = cena; if (!c?.tv) return; api('POST', '/api/cena/passo', { ...ondeCena(c), vez: ++c.vez }).then((r) => { if (cena !== c || !c.tv || c.tv.abrindo) return; if (!r.naTv) { c.tv = null; c.avisoTv = 'Saiu da TV.'; pintarCena(); } else globalThis.CASA_NATV?.(); }).catch(() => {});
 }
 function passoCena(i) {
   if (!cena) return; if (i >= cena.passos.length) { fecharCena(); return responder({ texto: 'Pronto, terminamos.' }); }
-  clearTimeout(cena.anda); fala.hidden = true; cena.i = Math.max(0, i); const p = cena.passos[cena.i]; rosto.formar(p.forma, p.icone); pintarCena(); falarNaCena(p.fala, p.segue);
+  clearTimeout(cena.anda); fala.hidden = true; cena.i = Math.max(0, i); const p = cena.passos[cena.i]; rosto.formar(p.forma, p.icone); pintarCena(); passarParaTv(); falarNaCena(p.fala, p.segue);
 }
 function falarNaCena(t, segue = false) {
   const c = cena, i = c.i, t0 = Date.now(), fim = () => { if (segue && cena === c && c.i === i) c.anda = setTimeout(() => cena === c && c.i === i && passoCena(i + 1), Math.max(900, 1200 + t.length * 45 - (Date.now() - t0))); }; // sem voz no aparelho, dá tempo de ler
@@ -261,16 +275,17 @@ function falarNaCena(t, segue = false) {
 }
 /** Marca o tempo do passo. O anel em volta acende conforme o tempo passa. */
 function marcarTempo() {
-  const c = cena, p = c.passos[c.i]; if (c.tempo) { clearInterval(c.tempo.bate); c.tempo = null; rosto.progresso(null); pintarCena(); return; } if (!p.minutos) return;
-  const total = p.minutos * 60000, t = c.tempo = { fim: Date.now() + total, nome: p.texto }; t.bate = setInterval(() => {
+  const c = cena, p = c.passos[c.i]; if (c.tempo) { clearInterval(c.tempo.bate); c.tempo = null; rosto.progresso(null); pintarCena(); passarParaTv(); return; } if (!p.minutos) return;
+  const total = p.minutos * 60000, t = c.tempo = { fim: Date.now() + total, nome: p.texto, passo: c.i }; t.bate = setInterval(() => {
     const falta = t.fim - Date.now(), e = $('#falta', quadroCena); if (e) e.textContent = faltaDe(t); rosto.progresso(1 - Math.max(0, falta) / total);
     if (falta > 0) return; clearInterval(t.bate); c.tempo = null; rosto.progresso(null); sinal([660, 990, 660, 990]); pintarCena(); clearTimeout(c.anda); falarNaCena(`Deu o tempo: ${t.nome}.`);
-  }, 500); rosto.progresso(0); pintarCena();
+  }, 500); rosto.progresso(0); pintarCena(); passarParaTv();
 }
 /** Fala ou texto durante a cena. true = resolvido aqui, sem ir ao servidor. */
 function naCena(t) {
   const x = cena && comandoCena(t, cena, cena.i); if (!x) return false; clearTimeout(cena.anda);
-  if (x.fecha) fecharCena(); else if (x.para !== undefined) passoCena(x.para); else if (x.vai !== undefined) passoCena(cena.i + x.vai); else if (x.tempo) { if (!cena.tempo) marcarTempo(); falarNaCena('Tempo marcado.'); }
+  if (x.tv !== undefined) { const l = tvsDaCena(); if (x.tv !== !!cena.tv) cenaNaTv(l.length === 1 ? l[0].id : null); if (x.tv && !cena.tv) falarNaCena(l.length ? 'Em qual TV? Toque no nome dela aqui na tela.' : 'Não tem TV que você possa usar por aqui.'); else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); }
+  else if (x.fecha) fecharCena(); else if (x.para !== undefined) passoCena(x.para); else if (x.vai !== undefined) passoCena(cena.i + x.vai); else if (x.tempo) { if (!cena.tempo) marcarTempo(); falarNaCena('Tempo marcado.'); }
   else if (x.falta) falarNaCena(cena.tempo ? `Faltam ${Math.ceil((cena.tempo.fim - Date.now()) / 60000)} minutos.` : 'Nenhum tempo marcado.'); else if (x.resposta) falarNaCena(x.resposta); return true;
 }
 const FORMA_DE = { tv: 'tv', ar: 'ar', luz: 'lampada', tomada: 'tomada', geladeira: 'geladeira' }; let volta = null;
@@ -340,7 +355,7 @@ const A = {
   entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fala.hidden = true; rosto.calar(); calarVoz(); },
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
   comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
-  cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
+  cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenatv: (d) => void cenaNaTv(d.v), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
   voztestar: () => { liberarSom(); falarAlto(`Oi, ${E.eu.nome}. É assim que eu vou falar com você.`); },
   tema: (d) => { const v = d.v ?? (escuro() ? 'claro' : 'escuro'); guarda.por(v); porTema(v); rosto.acorda(); mostrar(); },
   ouvido: () => { if (escuta?.ligada) { escuta.parar(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta. O melhor é deixar um computador ou tablet na sala.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },

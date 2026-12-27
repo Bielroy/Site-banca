@@ -234,7 +234,7 @@ const ROTULO = { ligar: 'ligado', desligar: 'desligado', gravar: 'gravando', pau
 export function falar(ap, r) {
   const n = ap?.nome || 'Aparelho';
   if (r.aviso) return r.aviso;
-  const oq = r.acao === 'temperatura' ? `em ${String(r.valor).replace('.', ',')} graus` : r.acao === 'modo' ? `no modo ${r.valor}` : r.acao === 'vento' ? `com vento ${r.valor}` : r.acao === 'app' ? `abrindo ${{ youtube: 'YouTube', netflix: 'Netflix', spotify: 'Spotify', prime: 'Prime Video', disney: 'Disney+' }[r.valor] || r.valor}` : r.acao === 'mostrar' ? `mostrando ${{ camera: 'a câmera', energia: 'o gasto de energia', casa: 'o painel da casa' }[r.valor]}` : r.acao === 'volume_mais' ? 'com o volume mais alto' : r.acao === 'volume_menos' ? 'com o volume mais baixo' : ROTULO[r.acao] || r.acao;
+  const oq = r.acao === 'temperatura' ? `em ${String(r.valor).replace('.', ',')} graus` : r.acao === 'modo' ? `no modo ${r.valor}` : r.acao === 'vento' ? `com vento ${r.valor}` : r.acao === 'app' ? `abrindo ${{ youtube: 'YouTube', netflix: 'Netflix', spotify: 'Spotify', prime: 'Prime Video', disney: 'Disney+' }[r.valor] || r.valor}` : r.acao === 'mostrar' ? `mostrando ${{ camera: 'a câmera', energia: 'o gasto de energia', casa: 'o painel da casa', cena: 'o passo a passo' }[r.valor]}` : r.acao === 'volume_mais' ? 'com o volume mais alto' : r.acao === 'volume_menos' ? 'com o volume mais baixo' : ROTULO[r.acao] || r.acao;
   if (r.status === 'confirmado') return `${n}: ${oq}.`;
   if (r.status === 'enviado') return `Mandei o comando para ${n}, mas não consegui confirmar se funcionou.`;
   if (r.status === 'precisa_confirmar') return `${n} vai ficar ${oq}. Confirma na tela?`;

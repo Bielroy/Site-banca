@@ -18,7 +18,7 @@ export const ACOES = {
   tv: {
     ligar: {}, desligar: {}, volume_mais: { valor: num(1, 10), padrao: 2 }, volume_menos: { valor: num(1, 10), padrao: 2 },
     mudo: {}, tocar: {}, pausar: {}, app: { valor: lista(APPS_TV) },
-    mostrar: { valor: lista(MOSTRAR) }, tirar_da_tela: {},
+    mostrar: { valor: lista([...MOSTRAR, 'cena']) /* cena: a receita aberta no celular de quem pede */ }, tirar_da_tela: {},
   },
   ar: {
     ligar: {}, desligar: {}, temperatura: { valor: num(16, 30, ' °C') }, modo: { valor: lista(MODOS_AR) },
@@ -92,6 +92,6 @@ export function decidir({ pessoa, aparelho, acao, valor, hora = new Date().getHo
     } else if (!regra.valor.valores.includes(v)) return nao('Não conheço essa opção.');
   }
   // Pôr na TV não pode mostrar a alguém o que ele não veria no celular.
-  if (acao === 'mostrar' && v !== 'casa' && !pode(pessoa, v === 'camera' ? 'ver_camera' : 'ver_energia')) return nao(v === 'camera' ? 'Seu acesso não inclui a câmera.' : 'Seu acesso não mostra o consumo.');
+  if (acao === 'mostrar' && v !== 'casa' && v !== 'cena' && !pode(pessoa, v === 'camera' ? 'ver_camera' : 'ver_energia')) return nao(v === 'camera' ? 'Seu acesso não inclui a câmera.' : 'Seu acesso não mostra o consumo.');
   return { decisao: regra.sensivel || 'sim', valor: v };
 }

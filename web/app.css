@@ -93,5 +93,5 @@ body.emcena #jarvis{grid-template-rows:minmax(0,1fr) auto;place-items:stretch}bo
 #jarvis .cena{width:min(608px,100%);margin:0 auto;padding:0 18px calc(env(safe-area-inset-bottom) + 92px);text-align:center}
 .cena .onde{margin:0;font-size:14px;color:var(--fraca)}.cena h2{margin:8px 0 4px;font-size:26px;line-height:1.15;color:var(--tinta);font-weight:750;text-wrap:balance}.cena .dito{margin:0 0 14px;min-height:4.4em;text-wrap:pretty}
 .cena .trilho{display:flex;gap:5px;justify-content:center;margin-top:8px}.cena .trilho i{width:7px;height:7px;border-radius:50%;background:var(--resto)}.cena .trilho .foi{background:var(--luz)}
-.cena .fila{margin-top:10px;flex-wrap:nowrap}.cena .bt{padding:11px 8px}.cena .bt.forte{background:var(--luz);color:var(--naluz)}.cena .mudo{min-height:44px;margin-top:4px;padding:0 14px;font-size:14px;color:var(--fraca)}.cena #falta{font-variant-numeric:tabular-nums}
+.cena .fila{margin-top:10px;flex-wrap:nowrap}.cena .bt{padding:11px 8px}.cena .bt.forte{background:var(--luz);color:var(--naluz)}.cena .mudo{min-height:44px;margin-top:4px;padding:0 14px;font-size:14px;color:var(--fraca)}.cena .mini{margin:2px 0 0;color:var(--fraca)}.cena #falta{font-variant-numeric:tabular-nums}
 @media (max-height:700px){.cena .dito{min-height:0;font-size:15px}.cena h2{font-size:22px}}

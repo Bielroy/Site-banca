@@ -63,6 +63,9 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
     'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
+    'POST /api/cena/mostrar': [true, async ({ s, c }) => { const naTv = projecao.cena.guardar(s.hash, s.pessoa, c); try { const r = await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: 'mostrar', valor: 'cena' }] }); return { ...r, naTv: naTv() }; } finally { naTv(); } }],
+    'POST /api/cena/passo': [true, ({ s, c }) => ({ naTv: projecao.cena.passo(s.hash, s.pessoa, c) })],
+    'POST /api/cena/fechar': [true, async ({ s }) => { for (const aparelhoId of projecao.cena.fechar(s.hash, s.pessoa)) await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId, acao: 'tirar_da_tela' }] }); return { ok: true }; }],
     'POST /api/voz': [true, async ({ s, bruto, tipo }) => { exige(s, 'voz_paga'); return { frase: await assistente.transcrever(bruto, tipo, s.pessoa) }; }],
     'GET /api/vozes': [true, async ({ s }) => { exige(s, 'voz_paga'); return { vozes: await voz.listar() }; }],
     'POST /api/falar': [true, ({ s, c }) => { exige(s, 'voz_paga'); return voz.falar(c.texto, c.voz, s.pessoa); }],
@@ -134,7 +137,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (precisa && !s) throw erro(401, 'Entre de novo.');
     if (!precisa && req.method === 'POST') limite(s ? `entrar:${s.hash}` : `porta:${String(req.headers['tailscale-user-login'] || '').slice(0, 80)}`, 120, 600000); else if (s) // o Tailscale preenche esse cabeçalho: cada conta tem a própria cota
       limite(`s:${s.hash}`, 240, 60000);
-    if (/comando|conversa|confirmar|usar/.test(u.pathname)) limite(`a:${s.pessoa.id}`, 60, 60000);
+    if (/comando|conversa|confirmar|usar|cena\/mostrar/.test(u.pathname)) limite(`a:${s.pessoa.id}`, 60, 60000);
     let c = {}, bruto, tipo = req.headers['content-type'] || '';
     if (req.method === 'POST') {
       if (u.pathname === '/api/voz') { if (!tipo.startsWith('audio/')) throw erro(415, 'Áudio não reconhecido.'); bruto = await lerCorpo(req, 3e6); }
