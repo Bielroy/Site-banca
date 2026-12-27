@@ -7,6 +7,7 @@ import { abrirBanco } from './banco.js';
 import { criarContas } from './contas.js';
 import { criarCasa } from './casa.js';
 import { criarCameras } from './camera.js';
+import { criarConversas } from './conversas.js';
 import { criarAssistente } from './assistente.js';
 import { criarVoz } from './voz.js';
 import { criarR2 } from './r2.js';
@@ -35,7 +36,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
   const habitos = criarHabitos({ db, env, url: urlIA });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila }); habitos.usar(casa);
-  const assistente = criarAssistente({ db, casa, habitos, env, url: urlIA });
+  const conversas = criarConversas({ db, cofre }), assistente = criarAssistente({ db, casa, conversas, habitos, env, url: urlIA });
   const voz = criarVoz({ db, env, base: urlVoz });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env) });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -81,7 +82,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
     'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
-    'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
+    'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
     'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
     'POST /api/ajustes': [true, ({ s, c }) => {
@@ -163,7 +164,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (emManutencao) return; emManutencao = true;
     try {
       await Promise.all([
-        tarefa('limpeza', () => contas.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('costumes', () => habitos.faxina()),
         tarefa('cópia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
         tarefa('faxina', () => cameras.faxina()),
         tarefa('análise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),

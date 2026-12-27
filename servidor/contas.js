@@ -45,7 +45,7 @@ export function criarContas({ db, cofre, origem }) {
           const pid = id();
           db.rodar('INSERT INTO pessoas (id,nome,papel,camera,vence,criada) VALUES (?,?,?,?,?,?)', pid, novoNome, c.papel, c.camera, c.dias ? Date.now() + c.dias * DIA : null, Date.now());
           p = pessoa(pid);
-        } else for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, p.id); // celular perdido: o acesso antigo cai
+        } else for (const t of ['sessoes', 'passkeys', 'atalhos', 'conversas']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, p.id); // celular perdido: o acesso antigo cai
         db.rodar('INSERT INTO passkeys VALUES (?,?,?,?,?,?)', k.credId, p.id, JSON.stringify(k.jwk), k.alg, k.contador, Date.now());
         return { pessoa: p, ...abrirSessao(p, aparelho) };
       });
@@ -73,13 +73,13 @@ export function criarContas({ db, cofre, origem }) {
       const p = pessoa(s.pessoa);
       return valida(p) ? { hash: h, pessoa: p, recente: s.passkey_em > Date.now() - REAUTENTICAR_MS } : null;
     },
-    sair: (s) => db.rodar('DELETE FROM sessoes WHERE hash=?', s.hash),
+    sair: (s) => db.transacao(() => { db.rodar('DELETE FROM conversas WHERE sessao=?', s.hash); db.rodar('DELETE FROM sessoes WHERE hash=?', s.hash); }),
     remover(pid) {
       const p = pessoa(pid); if (!p || p.removida) throw erro(404, 'Pessoa não encontrada.');
       if (p.papel === 'dono' && donos() < 2) throw erro(400, 'A casa precisa de pelo menos um dono.');
       db.transacao(() => {
         db.rodar('UPDATE pessoas SET removida=1 WHERE id=?', pid);
-        for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
+        for (const t of ['sessoes', 'passkeys', 'atalhos', 'conversas']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
         db.rodar('DELETE FROM convites WHERE usado IS NULL AND (criado_por=? OR pessoa=?)', pid, pid); // senão voltaria por um convite guardado
         db.rodar('UPDATE rotinas SET ativa=0 WHERE pessoa=?', pid); db.rodar('DELETE FROM agenda WHERE pessoa=?', pid);
       });

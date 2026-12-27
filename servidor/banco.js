@@ -31,6 +31,8 @@ export const MIGRACOES = [
   -- A trilha só cresce: nem a própria central edita. Só a limpeza por idade apaga.
   CREATE TRIGGER IF NOT EXISTS aud_sem_editar BEFORE UPDATE ON auditoria BEGIN SELECT RAISE(ABORT,'auditoria não se edita'); END;
   CREATE TRIGGER IF NOT EXISTS aud_sem_apagar BEFORE DELETE ON auditoria WHEN old.em > (CAST(strftime('%s','now') AS INTEGER)-180*86400)*1000 BEGIN SELECT RAISE(ABORT,'auditoria recente não se apaga'); END;`),
+  // 2: conversas por pessoa e sessão. "dados" vai cifrado; a cópia de segurança não leva esta tabela.
+  (db) => db.exec(`CREATE TABLE IF NOT EXISTS conversas (id TEXT PRIMARY KEY, pessoa TEXT NOT NULL REFERENCES pessoas(id), sessao TEXT NOT NULL, agente TEXT NOT NULL DEFAULT 'jarvis', criada INTEGER NOT NULL, usada INTEGER NOT NULL, vence INTEGER NOT NULL, dados TEXT NOT NULL, UNIQUE (pessoa, sessao, agente));`),
 ];
 
 /** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */
@@ -43,13 +45,19 @@ export function conferirBanco(arquivo) {
   } finally { db.close(); }
 }
 
+/** Tira as conversas de uma CÓPIA do banco, sem deixar resto nas páginas livres. Nunca chame com o banco em uso. */
+export function semConversas(copia) {
+  const db = new DatabaseSync(copia);
+  try { if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversas'").get()) db.exec('PRAGMA journal_mode=DELETE; DELETE FROM conversas; VACUUM'); } finally { db.close(); }
+}
+
 function migrar(db, arquivo, migracoes) {
   const versao = () => db.prepare('PRAGMA user_version').get().user_version, soltas = () => db.prepare('PRAGMA foreign_key_check').all().length, alvo = migracoes.length;
   if (versao() > alvo) throw new Error('O banco é de uma versão mais nova da central. Atualize o programa (git pull) antes de ligar.');
   if (versao() === alvo) return;
   if (db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table'").get().n) { // casa que já existe: cópia conferida antes de mexer
     const copia = `${arquivo}.antes-v${alvo}`, tmp = `${copia}.tmp`; fs.rmSync(tmp, { force: true });
-    try { db.prepare('VACUUM INTO ?').run(tmp); fs.chmodSync(tmp, 0o600); conferirBanco(tmp); fs.renameSync(tmp, copia); } finally { fs.rmSync(tmp, { force: true }); }
+    try { db.prepare('VACUUM INTO ?').run(tmp); fs.chmodSync(tmp, 0o600); semConversas(tmp); conferirBanco(tmp); fs.renameSync(tmp, copia); } finally { fs.rmSync(tmp, { force: true }); }
   }
   db.exec('PRAGMA foreign_keys=OFF'); // refazer uma tabela com isto ligado apagaria em cascata o que depende dela
   try {

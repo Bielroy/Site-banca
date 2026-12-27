@@ -10,6 +10,7 @@
 - **A IA só propõe.** Não vê senhas, não confirma nada e não acessa gravação, convite nem ajuste. Mudar mais de 3 aparelhos de uma vez pede confirmação na tela.
 - **Digital de novo** (feita há menos de 5 minutos) para ver ou apagar gravação, pausar a câmera, convidar, cadastrar e mudar ajustes.
 - **Costumes da casa ficam em casa.** São guardados por 90 dias, sem nome de pessoa, e só dono e morador veem. Mesmo assim mostram quando a casa costuma estar vazia: trate como segredo. O dono desliga ou apaga tudo em Ajustes (as cópias de segurança antigas ainda guardam por até 14 dias, e o registro de quem fez o quê é separado).
+- **Conversas** ficam no banco por 4 horas depois da última fala, cifradas e separadas por pessoa e por celular. Não vão para a cópia de segurança. Somem quando a pessoa sai, é removida ou diz "esquece tudo".
 - **Análise da IA** envia à Anthropic só o resumo: aparelhos, cômodos, costumes, rotinas, gasto e cidade, se preenchida. Não vão pessoas, câmera, IP nem senha. A semanal vem desligada.
 - **Internet não manda na casa.** Se a IA leu uma página, qualquer comando naquela resposta só sai com toque na tela. Visitante e criança não têm a pesquisa.
 - **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.

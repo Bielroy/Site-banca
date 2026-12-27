@@ -19,8 +19,7 @@ const FERRAMENTAS = [
   { name: 'consultar_costumes', description: 'O que a central aprendeu sobre os horários da casa, com sugestões e avisos de agora. Não diz quem fez.', input_schema: { type: 'object', properties: {} } },
 ];
 
-export function criarAssistente({ db, casa, habitos = null, env = process.env, url = 'https://api.anthropic.com/v1/messages' }) {
-  const conversas = new Map();
+export function criarAssistente({ db, casa, conversas, habitos = null, env = process.env, url = 'https://api.anthropic.com/v1/messages' }) {
   const nome = () => db.ajuste('nome', 'Jarvis');
 
   function fraseEnergia(filtro, periodo) {
@@ -83,7 +82,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
   function anotar(pessoa, frase) {
     const k = `notas:${pessoa.id}`, l = db.ajuste(k, []), t = limpar(frase);
     if (/^(o que|que coisas) (voce |vc )?(lembra|sabe|guardou|anotou) (de|sobre) mim$/.test(t)) return l.length ? `Você me pediu para lembrar: ${l.join('; ')}.` : 'Você ainda não me pediu para lembrar de nada.';
-    if (/^(esquece|apaga) (tudo|tudo que voce (sabe|lembra)|minhas anotacoes|o que voce (sabe|lembra))( de mim| sobre mim)?$/.test(t)) { db.ajustar(k, []); db.ajustar(`apelidos:${pessoa.id}`, {}); return 'Apaguei suas anotações e os jeitos de falar que aprendi com você.'; }
+    if (/^(esquece|apaga) (tudo|tudo que voce (sabe|lembra)|minhas anotacoes|o que voce (sabe|lembra))( de mim| sobre mim)?$/.test(t)) { db.ajustar(k, []); db.ajustar(`apelidos:${pessoa.id}`, {}); conversas.esquecer(pessoa.id); return { texto: 'Apaguei suas anotações, nossas conversas e os jeitos de falar que aprendi com você.', esqueceu: true }; }
     const m = /^\s*(?:lembr[ae](?:-se)?|guard[ae]|anot[ae]|grava a[ií]|memoriz[ae])(?: a[ií])?(?: de| disso)?,? que (.{3,160})$/i.exec(frase); if (!m) return null;
     const novo = m[1].replace(/[<>]/g, '').replace(/[.\s]+$/, ''); if (/\b(senha|cart[aã]o|cpf|pin)\b/i.test(novo)) return 'Senha e documento eu não guardo.';
     db.ajustar(k, [...l.filter((x) => x !== novo), novo].slice(-30)); return `Anotado: ${novo}.`;
@@ -93,11 +92,10 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     frase = String(frase || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 400); if (!frase) throw erro(400, 'Não ouvi nada.');
     if (db.ajuste('voz_pausada', false)) return { texto: 'A conversa está pausada pelo dono. Os botões continuam funcionando.' };
     // A conversa dura horas; o "ele" e o "sim", só alguns minutos.
-    const chave = sessao?.hash || `atalho:${pessoa.id}`; if (conversas.size > 200) conversas.clear();
-    let c = conversas.get(chave); if (!c || c.em < Date.now() - 4 * 3600000) c = { msgs: [], mem: {} }; if (c.em < Date.now() - 900000) Object.assign(c, { ultimo: null, ultimaAcao: null, opcoes: null, pendente: null }); c.em = Date.now(); conversas.set(chave, c);
+    const conversa = conversas.abrir(pessoa.id, sessao?.hash || `atalho:${pessoa.id}`), c = conversa.curta, msgs = conversa.turnos.flatMap((t) => [{ role: 'user', content: t.eu }, { role: 'assistant', content: t.ela }]);
     frase = depoisDoNome(frase, nome(), true) || frase; frase = escolher(frase, c.opcoes) || frase;
-    const fecha = (r, guarda = r.texto) => { c.mem.ultimaFala = r.texto; c.msgs.push({ role: 'user', content: frase }, { role: 'assistant', content: guarda }); c.msgs = c.msgs.slice(-40); return r; };
-    const nota = anotar(pessoa, frase); if (nota) return fecha({ texto: nota });
+    const fecha = (r, guarda = r.texto) => { c.mem.ultimaFala = r.texto; conversas.guardar(conversa, { eu: frase, ela: guarda }); return r; };
+    const nota = anotar(pessoa, frase); if (nota) return nota.esqueceu ? nota : fecha({ texto: nota }); // o próprio "esquece tudo" também não fica
     const deCor = acharCena(frase); if (deCor) return fecha({ texto: `${deCor.titulo}. Vamos lá.`, cena: deCor }, resumoCena(deCor));
     const aps = casa.listar(pessoa), rot = pode(pessoa, 'rotinas') ? casa.rotinas().filter((r) => r.ativa) : [];
     const e = interpretar(frase, aps, { ultimo: c.ultimo, ultimaAcao: c.ultimaAcao, pendente: c.pendente, rotinas: rot, estados: Object.fromEntries(aps.map((a) => [a.id, a.estado || {}])) }, c.mem);
@@ -120,10 +118,10 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     else if (e.tipo === 'consulta' && e.sobre === 'habitos') r = habitos && pode(pessoa, 'habitos') ? { texto: habitos.frase(pessoa), abrir: 'rotinas' } : { texto: 'Seu acesso não mostra os costumes da casa.' };
     else if (e.tipo === 'consulta' && e.sobre === 'camera') r = pode(pessoa, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
     else if (e.tipo === 'consulta') { for (const i of e.ids) await casa.lerEstado(casa.aparelho(i)); r = { texto: casa.listar(pessoa).filter((a) => e.ids.includes(a.id)).map(fraseEstado).join(' ') }; }
-    else if (env.ANTHROPIC_API_KEY) { r = await chamarIA({ pessoa, sessao, origem: 'ia', frase, conversa: c.msgs, notas: db.ajuste(`notas:${pessoa.id}`, []) }).catch((x) => { console.error('[ia]', x.message); return { texto: 'A IA não respondeu a tempo. Os comandos simples continuam funcionando.' }; });
+    else if (env.ANTHROPIC_API_KEY) { r = await chamarIA({ pessoa, sessao, origem: 'ia', frase, conversa: msgs, notas: db.ajuste(`notas:${pessoa.id}`, []) }).catch((x) => { console.error('[ia]', x.message); return { texto: 'A IA não respondeu a tempo. Os comandos simples continuam funcionando.' }; });
       const { mandado: m, ...resto } = r; r = resto; const i = m && ['confirmado', 'enviado'].includes(m.status) && { aparelhoId: String(m.aparelhoId), acao: m.acao, ...(m.valor != null ? { valor: m.valor } : {}) }, t = i && apelido(frase, [i]);
       if (i) { lembrar(c.mem, [i], aps); c.ultimo = i.aparelhoId; c.ultimaAcao = i.acao; const s = sugerir(c.mem, casa.listar(pessoa)); if (s.length) r.sugestoes = s; }
-      if (t) { delete jeitos[t]; jeitos[t] = i; const k = Object.keys(jeitos); if (k.length > 200) delete jeitos[k[0]]; db.ajustar(`apelidos:${pessoa.id}`, jeitos); c.novo = { t, em: Date.now() }; }
+      if (t && conversas.existe(conversa)) { const l = db.ajuste(`apelidos:${pessoa.id}`, {}); /* relê: outra fala pode ter ensinado algo enquanto a IA pensava */ delete l[t]; l[t] = i; const k = Object.keys(l); if (k.length > 200) delete l[k[0]]; db.ajustar(`apelidos:${pessoa.id}`, l); c.novo = { t, em: Date.now() }; }
     } else if (pedeCena(frase)) r = { texto: `Sem a IA ligada, eu só sei de cor: ${SEI_DE_COR.join(', ')}.` };
     else r = { texto: e.motivo === 'rotina' ? 'Para automatizar, crie uma rotina na aba Rotinas.' : 'Esse eu ainda não entendo sem a IA ligada. Tente algo como "liga a TV" ou "bota o ar em 23".' };
     return fecha(r, r.cena ? resumoCena(r.cena) : r.texto);

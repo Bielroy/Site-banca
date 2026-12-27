@@ -26,7 +26,7 @@ test('banco sem versão migra sem perder linha, com cópia antes', (t) => {
 });
 test('migração nova altera tabela existente; a que falha volta atrás inteira', (t) => {
   const d = pasta(t), arq = antigo(d), boa = (x) => x.exec("ALTER TABLE rotinas ADD COLUMN cor TEXT DEFAULT 'azul'"), ruim = (x) => { x.exec('ALTER TABLE rotinas ADD COLUMN som TEXT; DELETE FROM pessoas'); throw new Error('quebrou'); };
-  assert.throws(() => abrirBanco(arq, { migracoes: [...MIGRACOES, boa, ruim] }), /quebrou/); const cru = new DatabaseSync(arq), cols = cru.prepare('PRAGMA table_info(rotinas)').all().map((x) => x.name); assert.equal(cru.prepare('PRAGMA user_version').get().user_version, 2, 'fica na última que deu certo'); cru.close(); assert.ok(cols.includes('cor') && !cols.includes('som'));
+  assert.throws(() => abrirBanco(arq, { migracoes: [...MIGRACOES, boa, ruim] }), /quebrou/); const cru = new DatabaseSync(arq), cols = cru.prepare('PRAGMA table_info(rotinas)').all().map((x) => x.name); assert.equal(cru.prepare('PRAGMA user_version').get().user_version, MIGRACOES.length + 1, 'fica na última que deu certo'); cru.close(); assert.ok(cols.includes('cor') && !cols.includes('som'));
   const b = abrirBanco(arq, { migracoes: [...MIGRACOES, boa] }); assert.deepEqual(linhas(b), [1, 1, 1, 1, 1]); b.fechar();
 });
 test('refazer uma tabela na migração não apaga o que depende dela, e referência quebrada é recusada', (t) => {

@@ -2,7 +2,7 @@
 // Só vale depois de reaberta e conferida: uma queda no meio não deixa arquivo pela metade no lugar da cópia.
 import fs from 'node:fs';
 import path from 'node:path';
-import { conferirBanco } from './banco.js';
+import { conferirBanco, semConversas } from './banco.js';
 import { diaLocal } from './util.js';
 export function criarCopias({ db, cofre, pasta, r2, guardar = 14 }) {
   const dir = path.join(pasta, 'copias'), tmp = path.join(dir, 'tmp.db'), prova = path.join(dir, 'conferir.db');
@@ -16,7 +16,7 @@ export function criarCopias({ db, cofre, pasta, r2, guardar = 14 }) {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const alvo = path.join(dir, `casa-${dia}.enc`), novo = `${alvo}.tmp`;
       for (const f of fs.readdirSync(dir).filter((x) => /^(tmp|conferir)\.db|^casa-.*\.enc\.tmp$/.test(x))) fs.rmSync(path.join(dir, f), { force: true }); // sobras de uma queda (o banco aberto não pode ficar ali)
       if (!boa(alvo)) {
-        try { db.rodar('VACUUM INTO ?', tmp); gravar(novo, cofre.fecharCopia(fs.readFileSync(tmp))); conferir(novo); fs.renameSync(novo, alvo); conferida = marca(alvo); } finally { for (const f of [tmp, novo]) fs.rmSync(f, { force: true }); }
+        try { db.rodar('VACUUM INTO ?', tmp); semConversas(tmp); gravar(novo, cofre.fecharCopia(fs.readFileSync(tmp))); conferir(novo); fs.renameSync(novo, alvo); conferida = marca(alvo); } finally { for (const f of [tmp, novo]) fs.rmSync(f, { force: true }); }
         if (db.ajuste('copia_na_nuvem') === dia) db.ajustar('copia_na_nuvem', null); // a que subiu antes pode ser a ruim
         for (const f of fs.readdirSync(dir).filter((x) => /^casa-.*\.enc$/.test(x)).sort().slice(0, -guardar)) { fs.rmSync(path.join(dir, f)); if (r2) await r2.apagar(`copias/${f}`).catch(() => {}); }
       }
