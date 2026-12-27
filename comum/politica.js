@@ -43,7 +43,7 @@ const PODE_TIPO = {
 // Direitos que não são comando de aparelho.
 const DIREITOS = {
   ver_energia: ['dono', 'morador', 'leitura'], ver_geladeira: ['dono', 'morador', 'leitura'], ver_camera: ['dono'], ver_gravacoes: ['dono'],
-  apagar_gravacao: ['dono'], convidar: ['dono'], cadastrar: ['dono'], ajustes: ['dono'], auditoria: ['dono'],
+  apagar_gravacao: ['dono'], convidar: ['dono'], cadastrar: ['dono'], ajustes: ['dono'], auditoria: ['dono'], diagnostico: ['dono'],
   rotinas: ['dono', 'morador'], habitos: ['dono', 'morador'], analisar: ['dono'], internet: ['dono', 'morador'], atalhos: ['dono', 'morador'],
   voz_paga: ['dono', 'morador', 'visitante', 'crianca'], // voz natural e transcrição custam dinheiro
 };
@@ -58,7 +58,7 @@ export function pode(pessoa, direito) {
 }
 
 export function valida(pessoa, agora = Date.now()) {
-  return !!(pessoa && PAPEIS[pessoa.papel] && !pessoa.removida && (!pessoa.vence || pessoa.vence > agora));
+  return !!(pessoa && Object.hasOwn(PAPEIS, pessoa.papel || '') && !pessoa.removida && (!pessoa.vence || pessoa.vence > agora));
 }
 
 export function podeVerAparelho(pessoa, ap) {

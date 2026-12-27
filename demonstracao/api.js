@@ -54,7 +54,7 @@ function conversa(frase) {
 }
 globalThis.CASA_API = async (metodo, rota, c = {}) => {
   await new Promise((r) => setTimeout(r, 120)); const u = new URL(rota, 'http://x'), k = `${metodo} ${u.pathname}`;
-  const D = ['ver_energia', 'ver_camera', 'ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'auditoria', 'rotinas', 'habitos', 'analisar', 'atalhos'];
+  const D = ['ver_energia', 'ver_camera', 'ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'auditoria', 'diagnostico', 'rotinas', 'habitos', 'analisar', 'atalhos'];
   switch (k) {
     case 'GET /api/inicio': return { eu: { ...S.eu, papelNome: PAPEIS[S.eu.papel], pode: Object.fromEntries(D.map((d) => [d, pode(S.eu, d)])) }, nome: S.nome, aparelhos: listar(), demo: true, ...(pode(S.eu, 'habitos') ? { habitos: hab() } : {}) };
     case 'GET /api/habitos': return hab(); case 'POST /api/habitos/esquecer': EV.length = RESP.length = 0; OBS.clear(); return {};
@@ -66,6 +66,7 @@ globalThis.CASA_API = async (metodo, rota, c = {}) => {
     case 'POST /api/aparelhos/apagar': S.ap = S.ap.filter((a) => a.id !== c.id); S.rotinas.forEach((r) => { r.acoes = r.acoes.filter((x) => x.aparelhoId !== c.id); }); S.rotinas = S.rotinas.filter((r) => r.acoes.length); return {};
     case 'GET /api/agenda': case 'GET /api/pessoas/convites': return []; case 'GET /api/pessoas': return copia(S.pessoas); case 'POST /api/pessoas/convidar': return { link: 'https://sua-casa.exemplo/#convite=so-na-versao-de-verdade' }; case 'POST /api/pessoas/remover': S.pessoas = S.pessoas.filter((p) => p.id !== c.id); return {};
     case 'GET /api/ajustes': return { nome: S.nome, ...S.aj }; case 'POST /api/ajustes': if (c.nome) S.nome = c.nome; Object.assign(S.aj, c); return {}; case 'GET /api/auditoria': return copia(S.aud);
+    case 'GET /api/diagnostico': return { ligadaHa: 93e6, memoria: 71e6, cpu: 1, discoLivre: 38e9, gravacoes: 2.4e9, banco: { versao: 3, inteiro: true }, copia: Date.now() - 4e6, sessoes: 3, conversas: 2, aparelhos: { total: S.ap.length, semResposta: 0 }, ia: { chamadas: 0, falhas: 0, estimada: 0, entrada: 0, saida: 0 }, areas: { aparelhos: { ok: Date.now(), media: 40 } }, erros: [] };
     case 'GET /api/camera/gravacoes': return []; default: return erro('Isso só funciona na versão instalada em casa.');
   }
 };

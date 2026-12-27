@@ -1,14 +1,15 @@
 // Voz natural (opcional): a ElevenLabs transforma a resposta em áudio. Sem a chave, o celular fala sozinho.
 import { erro, diaLocal } from './util.js';
 import { cabe } from './ia.js';
+import { criarRegistro } from './registro.js';
 
-export function criarVoz({ db, env = process.env, base = 'https://api.elevenlabs.io' }) {
+export function criarVoz({ db, env = process.env, base = 'https://api.elevenlabs.io', registro = criarRegistro() }) {
   const guardados = new Map(); let vozes = null;
   const chave = () => env.ELEVENLABS_API_KEY;
   async function pedir(caminho, opc = {}) {
     if (!chave()) throw erro(501, 'A voz natural não está ligada.');
-    const r = await fetch(base + caminho, { ...opc, headers: { 'xi-api-key': chave(), ...opc.headers }, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) { console.error('[voz natural]', r.status); throw erro(502, r.status === 401 ? 'A chave da voz não foi aceita.' : r.status === 429 ? 'A cota de voz acabou.' : 'A voz natural não respondeu.'); }
+    const t0 = Date.now(), r = await fetch(base + caminho, { ...opc, headers: { 'xi-api-key': chave(), ...opc.headers }, signal: AbortSignal.timeout(20000) }).catch((e) => { registro.falha('voz', e); throw erro(502, 'A voz natural não respondeu.'); });
+    if (r.ok) registro.ok('voz', Date.now() - t0); else { registro.falha('voz', { status: r.status }); throw erro(502, r.status === 401 ? 'A chave da voz não foi aceita.' : r.status === 429 ? 'A cota de voz acabou.' : 'A voz natural não respondeu.'); }
     return r;
   }
   async function listar() {

@@ -1,5 +1,6 @@
 // O único lugar que chama a API da Claude: confere a cota antes, anota os tokens depois.
 import { erro, diaLocal } from './util.js';
+import { criarRegistro } from './registro.js';
 
 const PARTE = { dono: 1, morador: 0.5, visitante: 0.2, crianca: 0.2, leitura: 0.1 }, DOS_OUTROS = 0.8, JUNTAS = 2, LETRAS_HISTORICO = 6000;
 /** Cabe mais "pede" no dia? O teto é da casa; cada papel tem a sua fatia, e 20% só o dono usa. Sem papel (uso interno), vale só o teto. */
@@ -14,7 +15,7 @@ export function recortar(turnos, letras = LETRAS_HISTORICO) {
   const l = []; let n = 0; for (const t of turnos.toReversed()) { n += t.eu.length + t.ela.length; if (n > letras) break; l.unshift(t); } return l;
 }
 
-export function criarIA({ db, env = process.env, url = 'https://api.anthropic.com/v1/messages' }) {
+export function criarIA({ db, env = process.env, url = 'https://api.anthropic.com/v1/messages', registro = criarRegistro() }) {
   const andando = new Map(); // pessoa -> perguntas em andamento
   function temCota(pessoa) {
     const u = db.um("SELECT COALESCE(SUM(u.chamadas),0) total, COALESCE(SUM(CASE WHEN u.pessoa=? THEN u.chamadas END),0) meu, COALESCE(SUM(CASE WHEN p.papel IS NOT 'dono' THEN u.chamadas END),0) outros FROM uso_ia_dia u LEFT JOIN pessoas p ON p.id=u.pessoa WHERE u.dia=? AND u.agente='jarvis'", pessoa.id, diaLocal());
@@ -26,11 +27,11 @@ export function criarIA({ db, env = process.env, url = 'https://api.anthropic.co
     const k = [diaLocal(), pessoa.id, agente, modelo], soma = (falhas, entrada, saida) => db.rodar('UPDATE uso_ia_dia SET falhas=falhas+?,entrada=entrada+?,saida=saida+? WHERE dia=? AND pessoa=? AND agente=? AND modelo=?', falhas, entrada, saida, ...k);
     // Conta antes de chamar: pedidos ao mesmo tempo não passam juntos pela última vaga.
     db.rodar('INSERT INTO uso_ia_dia (dia,pessoa,agente,modelo,chamadas,estimada) VALUES (?,?,?,?,1,?) ON CONFLICT(dia,pessoa,agente,modelo) DO UPDATE SET chamadas=chamadas+1,estimada=estimada+excluded.estimada', ...k, estimar(corpo));
-    let d; try {
+    const t0 = Date.now(); let d; try {
       const r = await fetch(url, { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: modelo, ...corpo }), signal: AbortSignal.timeout(prazo) });
       if (!r.ok) { const tipo = (await r.json().catch(() => null))?.error?.type; throw Object.assign(new Error('A IA recusou o pedido.'), { code: `http_${r.status}${/^[a-z_]{1,40}$/.test(tipo || '') ? `_${tipo}` : ''}` }); }
-      d = await r.json();
-    } catch (e) { soma(1, 0, 0); throw e; }
+      d = await r.json(); registro.ok('ia', Date.now() - t0);
+    } catch (e) { registro.falha('ia', e); soma(1, 0, 0); throw e; }
     const u = d?.usage || {}, n = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0); soma(0, n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), n(u.output_tokens));
     return d;
   }

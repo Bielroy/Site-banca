@@ -17,6 +17,7 @@
 - **Espaço das gravações.** Sem limite nos Ajustes, a central só avisa quando faltar espaço. Com limite, tira do celular as que já estão na nuvem; se não bastar, para de guardar novas e avisa. Nunca apaga antes do prazo uma gravação que só existe ali.
 - **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.
 - **Remover alguém** vale no pedido seguinte e cancela os convites que a pessoa criou.
+- **Registro de falhas** guarda só data, área e código, nunca frase, nome, endereço ou chave. O diagnóstico em Ajustes é só do dono.
 - **Registro de quem fez o quê** por 180 dias. Nem o dono edita pelo app.
 
 ## Quem pode o quê

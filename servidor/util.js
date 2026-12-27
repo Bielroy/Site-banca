@@ -1,10 +1,14 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 export const id = () => crypto.randomBytes(9).toString('base64url');
 export const segredo = () => crypto.randomBytes(24).toString('base64url');
 export const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 export const erro = (status, msg, extra = {}) => Object.assign(new Error(msg), { status, publico: true, extra });
 export const diaLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const texto = (v, max, nome) => { const s = String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim(); if (!s || s.length > max) throw erro(400, `${nome} precisa ter de 1 a ${max} letras.`); return s; };
+
+/** Bytes livres no disco da pasta; sem conseguir medir, Infinity. */
+export const discoLivre = (pasta) => { try { const s = fs.statfsSync(pasta); return s.bavail * s.bsize; } catch { return Infinity; } };
 
 /** Só endereços da rede de casa: a central nunca vira ponte para fora nem para si mesma. */
 export function ipDeCasa(ip) {

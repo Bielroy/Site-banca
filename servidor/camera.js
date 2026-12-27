@@ -3,7 +3,8 @@
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { id } from './util.js';
+import { id, discoLivre } from './util.js';
+import { criarRegistro } from './registro.js';
 
 const FF = process.env.FFMPEG || 'ffmpeg';
 const POUCO = 2e9, ABERTOS = 48e6; // avisa abaixo de 2 GB livres; até 48 MB de vídeo aberto na memória
@@ -32,11 +33,11 @@ export async function movimento(arq, limite = 0.012) {
   return (r.saida.match(/lavfi\.scene_score/g) || []).length;
 }
 
-export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {}, segmento = 60, livre, mexe = movimento }) {
+export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {}, segmento = 60, livre, mexe = movimento, registro = criarRegistro() }) {
   const vivas = new Map(), ocupado = new Set(); pasta = path.resolve(pasta);
   const guarda = path.join(pasta, 'gravacoes'), rascunho = path.join(pasta, 'rascunho');
   fs.mkdirSync(guarda, { recursive: true, mode: 0o700 });
-  livre ||= () => { try { const s = fs.statfsSync(guarda); return s.bavail * s.bsize; } catch { return Infinity; } };
+  livre ||= () => discoLivre(guarda);
   let semEspaco = false; const abertos = new Map(); // gravação -> { p, bytes, em }: o iPhone pede o vídeo em pedaços; evita decifrar a cada pedaço
   const arqDe = (g) => path.join(guarda, `${g}.enc`), nuvemDe = (g) => `gravacoes/${g.aparelho}/${g.id}.enc`.replace(/[^a-z0-9/_.-]/gi, '');
 
@@ -46,7 +47,7 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
     const v = { querer: true, dir, proc: null, tentativas: 0, quadro: path.join(dir, 'agora.jpg') }; vivas.set(ap.id, v);
     const ligar = () => {
       if (!v.querer) return;
-      try { abrir(); } catch (e) { console.error('[câmera]', e.message); v.erro = 'Não consegui abrir o vídeo.'; v.timer = setTimeout(ligar, Math.min(5000 * 2 ** ++v.tentativas, 300000)); } // disco cheio, por exemplo
+      try { abrir(); } catch (e) { registro.falha('camera', e); v.erro = 'Não consegui abrir o vídeo.'; v.timer = setTimeout(ligar, Math.min(5000 * 2 ** ++v.tentativas, 300000)); } // disco cheio, por exemplo
     };
     const abrir = () => {
       const url = enderecos(ap.config)[0];
@@ -55,7 +56,7 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
         '-map', '0:v:0', '-an', '-vf', "fps=1,scale='min(960,iw)':-2", '-q:v', '6', '-update', '1', '-atomic_writing', '1', '-y', v.quadro], { stdio: ['ignore', 'ignore', 'pipe'] });
       const proc = v.proc, anota = path.join(dir, 'gravador.pid'); if (proc.pid) fs.writeFileSync(anota, String(proc.pid)); // para achar o que sobrar de uma queda
       let fim = ''; v.proc.stderr.on('data', (d) => { fim = (fim + d).slice(-400); });
-      v.proc.on('error', (e) => { v.erro = e.code === 'ENOENT' ? 'Falta instalar o ffmpeg neste computador.' : 'Não consegui abrir o vídeo.'; });
+      v.proc.on('error', (e) => { registro.falha('camera', e); v.erro = e.code === 'ENOENT' ? 'Falta instalar o ffmpeg neste computador.' : 'Não consegui abrir o vídeo.'; });
       const inicio = Date.now();
       v.proc.on('exit', () => { try { if (fs.readFileSync(anota, 'utf8') === String(proc.pid)) fs.rmSync(anota); } catch { /* já saiu */ } recolher(ap.id, true); if (!v.querer) return; v.erro ||= /401|Unauthorized/i.test(fim) ? 'Usuário ou senha da câmera errados.' : 'A câmera não respondeu.'; v.tentativas = Date.now() - inicio > 60000 ? 0 : v.tentativas + 1; v.timer = setTimeout(ligar, Math.min(5000 * 2 ** v.tentativas, 300000)); });
     };
@@ -69,7 +70,7 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
     const l = fs.existsSync(v.dir) ? fs.readdirSync(v.dir).filter((f) => f.endsWith('.mp4')).sort() : [];
     for (const f of todosProntos ? l : l.slice(0, -1)) {   // o último ainda está sendo escrito
       const arq = path.join(v.dir, f); if (ocupado.has(arq)) continue; ocupado.add(arq);
-      try { await guardar(aid, arq); } catch (e) { console.error('[câmera] pedaço perdido:', e.message); } finally { fs.rmSync(arq, { force: true }); ocupado.delete(arq); }
+      try { await guardar(aid, arq); } catch (e) { registro.falha('camera_pedaco', e); } finally { fs.rmSync(arq, { force: true }); ocupado.delete(arq); }
     }
   }
   async function guardar(aid, arq) {
@@ -94,8 +95,8 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
   let subindo = false, denovo = false;
   async function subir() { // sem internet, fica na fila e tenta de novo na faxina
     if (!r2) return; if (subindo) { denovo = true; return; } subindo = true;
-    try { do { denovo = false; for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=0 AND local=1 AND chave IS NOT NULL ORDER BY inicio LIMIT 200')) { if (!fs.existsSync(arqDe(g.id))) { db.rodar('DELETE FROM gravacoes WHERE id=?', g.id); continue; } await r2.enviar(nuvemDe(g), fs.readFileSync(arqDe(g.id))); if (!db.rodar('UPDATE gravacoes SET na_nuvem=1 WHERE id=? AND chave IS NOT NULL', g.id).changes) await r2.apagar(nuvemDe(g)); /* apagada durante o envio */ } } while (denovo); aviso(null); }
-    catch (e) { aviso(`Nuvem: ${e.message}`); } finally { subindo = false; }
+    try { do { denovo = false; for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=0 AND local=1 AND chave IS NOT NULL ORDER BY inicio LIMIT 200')) { if (!fs.existsSync(arqDe(g.id))) { db.rodar('DELETE FROM gravacoes WHERE id=?', g.id); continue; } const t0 = Date.now(); await r2.enviar(nuvemDe(g), fs.readFileSync(arqDe(g.id))); registro.ok('nuvem', Date.now() - t0); if (!db.rodar('UPDATE gravacoes SET na_nuvem=1 WHERE id=? AND chave IS NOT NULL', g.id).changes) await r2.apagar(nuvemDe(g)); /* apagada durante o envio */ } } while (denovo); aviso(null); }
+    catch (e) { registro.falha('nuvem', e); aviso(`Nuvem: ${e.message}`); } finally { subindo = false; }
   }
   async function apagar(g) {
     abertos.delete(g.id);
@@ -131,7 +132,7 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
       await subir();
       const dias = db.ajuste('guardar_dias', 15);
       db.rodar('UPDATE gravacoes SET chave=NULL WHERE inicio<?', agora - dias * 86400000); // venceu: ilegível já, mesmo se a nuvem recusar apagar
-      for (const g of db.todos('SELECT * FROM gravacoes WHERE chave IS NULL ORDER BY RANDOM() LIMIT 500')) await apagar(g).catch((e) => console.error('[câmera] apagar', e.message));
+      for (const g of db.todos('SELECT * FROM gravacoes WHERE chave IS NULL ORDER BY RANDOM() LIMIT 500')) await apagar(g).catch((e) => registro.falha('camera_apagar', e));
       if (r2) for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=1 AND local=1 AND inicio<?', agora - 2 * 86400000)) soltar(g);
       espaco();
     },

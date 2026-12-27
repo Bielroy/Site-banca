@@ -35,7 +35,7 @@ export function criarR2(env) {
     const { cabecalhos } = assinar({ metodo, host, caminho, corpoHash: corpo ? sha256hex(corpo) : VAZIO, chave, segredo });
     delete cabecalhos.host;
     const r = await fetch(base + caminho, { method: metodo, headers: cabecalhos, body: corpo, signal: AbortSignal.timeout(120000) });
-    if (!r.ok && !(metodo === 'DELETE' && r.status === 404)) throw new Error(`Nuvem respondeu ${r.status}`);
+    if (!r.ok && !(metodo === 'DELETE' && r.status === 404)) throw Object.assign(new Error(`Nuvem respondeu ${r.status}`), { code: `http_${r.status}` });
     return r;
   };
   return {

@@ -4,14 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { conferirBanco, semConversas } from './banco.js';
 import { diaLocal } from './util.js';
-export function criarCopias({ db, cofre, pasta, r2, guardar = 14 }) {
+import { criarRegistro } from './registro.js';
+export function criarCopias({ db, cofre, pasta, r2, guardar = 14, registro = criarRegistro() }) {
   const dir = path.join(pasta, 'copias'), tmp = path.join(dir, 'tmp.db'), prova = path.join(dir, 'conferir.db');
   let conferida = null; // a que já foi conferida, para não reabrir a cada meia hora
   const marca = (arq) => { const s = fs.statSync(arq); return `${arq} ${s.size} ${s.mtimeMs}`; };
   function conferir(arq) { try { fs.writeFileSync(prova, cofre.abrirCopia(fs.readFileSync(arq)), { mode: 0o600 }); conferirBanco(prova); } finally { fs.rmSync(prova, { force: true }); } }
-  function boa(arq) { if (!fs.existsSync(arq)) return false; if (conferida === marca(arq)) return true; try { conferir(arq); conferida = marca(arq); return true; } catch (e) { console.error('[cópia] refazendo:', e.message); return false; } }
+  function boa(arq) { if (!fs.existsSync(arq)) return false; if (conferida === marca(arq)) return true; try { conferir(arq); conferida = marca(arq); return true; } catch (e) { registro.falha('copia_refeita', e); return false; } }
   function gravar(arq, dados) { const f = fs.openSync(arq, 'w', 0o600); try { fs.writeFileSync(f, dados); fs.fsyncSync(f); } finally { fs.closeSync(f); } }
   return {
+    ultima() { try { return Math.max(0, ...fs.readdirSync(dir).filter((x) => /^casa-.*\.enc$/.test(x)).map((x) => Math.round(fs.statSync(path.join(dir, x)).mtimeMs))) || null; } catch { return null; } },
     async fazer(dia = diaLocal()) {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const alvo = path.join(dir, `casa-${dia}.enc`), novo = `${alvo}.tmp`;
       for (const f of fs.readdirSync(dir).filter((x) => /^(tmp|conferir)\.db|^casa-.*\.enc\.tmp$/.test(x))) fs.rmSync(path.join(dir, f), { force: true }); // sobras de uma queda (o banco aberto não pode ficar ali)

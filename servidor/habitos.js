@@ -3,13 +3,14 @@
 import { aprender, avisos } from '../comum/aprender.js';
 import { podeVerAparelho, decidir, ACOES } from '../comum/politica.js';
 import { id, erro, diaLocal } from './util.js';
+import { criarRegistro } from './registro.js';
 import { buscaWeb, contarBuscas, fontesDe } from './internet.js';
 
 const DIA = 86400000, GUARDA = 90;
 const limpo = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const DICA = { name: 'anotar_dica', description: 'Mostra uma dica no app da família. Use de 0 a 3 vezes. "passos" é um rascunho de rotina: a pessoa revisa e decide se salva.', input_schema: { type: 'object', properties: { titulo: { type: 'string', description: 'Até 60 letras' }, texto: { type: 'string', description: 'Até 280 letras, com o número que justifica' }, hora: { type: 'string', description: 'HH:MM, só se for rotina com horário' }, passos: { type: 'array', items: { type: 'object', properties: { aparelho_id: { type: 'string' }, acao: { type: 'string' }, valor: { type: ['number', 'string'] } }, required: ['aparelho_id', 'acao'] } } }, required: ['titulo', 'texto'] } };
 
-export function criarHabitos({ db, env = process.env, ia }) {
+export function criarHabitos({ db, env = process.env, ia, registro = criarRegistro() }) {
   let casa = null, cache = null;
   const automatico = new Map(); // aparelho -> quando uma rotina mexeu nele (para não aprender com a própria rotina)
   const sumidos = new Map(); // aparelho que parou de responder: { em, ligado: como estava, contou }
@@ -101,7 +102,7 @@ ${web.length ? 'Pesquise na internet só quando o fato mudar o conselho, como a 
       const fs = [...fontes.values()].slice(0, 4);
       for (const x of novas) db.rodar('INSERT INTO dicas (id,em,titulo,texto,dados) VALUES (?,?,?,?,?)', id(), Date.now(), x.titulo, x.texto, JSON.stringify({ fontes: fs, ...(x.rascunho ? { rascunho: x.rascunho } : {}) }));
       return { novas: novas.length };
-    } catch (e) { if (e.publico) throw e; console.error('[análise]', e.code || e.name); throw erro(502, 'A IA não respondeu a tempo. Tente mais tarde.'); } finally { pensando = false; }
+    } catch (e) { if (e.publico) throw e; registro.falha('ia', e); throw erro(502, 'A IA não respondeu a tempo. Tente mais tarde.'); } finally { pensando = false; }
   }
   function anotar(i, pessoa, novas) {
     const titulo = limpo(i.titulo, 60), texto = limpo(i.texto, 320); if (!titulo || !texto) return 'faltou título ou texto';

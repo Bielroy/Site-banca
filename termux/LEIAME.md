@@ -10,4 +10,7 @@ bash ~/Site-banca/termux/instalar-automatico.sh
 - Para ligar junto com o celular, instale o **Termux:Boot** e abra-o uma vez. Ele precisa vir da mesma loja que o Termux (F-Droid: https://f-droid.org/packages/com.termux.boot/), senão o Android recusa.
 - Em Configurações > Apps > Termux > Bateria, escolha **Sem restrição**.
 
+- Primeiro acesso ou celular perdido: `npm run convite-dono` mostra o link. Rodando em segundo plano, a central não escreve o link no registro.
+- Algo estranho? Em Ajustes, o dono abre **Como a central está**. As falhas também ficam em `dados/central.log`, uma por linha, só com data, área e código.
+
 Depois de um `git pull`: `bash termux/ligar.sh reiniciar`. Para parar: `bash termux/ligar.sh parar`.

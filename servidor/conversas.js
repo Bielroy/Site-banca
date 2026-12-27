@@ -1,9 +1,10 @@
 // Conversas guardadas por poucas horas, cifradas com o cofre e separadas por pessoa, sessão e agente.
 // O "ele", o "sim" e a confirmação pendente ficam só na memória: não podem valer depois de reiniciar.
 import { id } from './util.js';
+import { criarRegistro } from './registro.js';
 
 const VALE = 4 * 3600000, CURTA = 900000, POR_PESSOA = 10, TURNOS = 20;
-export function criarConversas({ db, cofre, agente = 'jarvis' }) {
+export function criarConversas({ db, cofre, agente = 'jarvis', registro = criarRegistro() }) {
   const curtas = new Map(); // conversa -> { em, mem, ultimo... }
   const rotulo = (l) => `conversa:${l.id}:${l.pessoa}`; let ultimoTurno = 0;
   const ler = (l) => { try { const d = cofre.abrir(l.dados, rotulo(l)); return Array.isArray(d) ? d : []; } catch { return []; } }; // ilegível vale como vazia
@@ -19,7 +20,7 @@ export function criarConversas({ db, cofre, agente = 'jarvis' }) {
         db.rodar('DELETE FROM conversas WHERE id IN (SELECT id FROM conversas WHERE pessoa=? ORDER BY usada DESC,criada DESC LIMIT -1 OFFSET ?)', pessoa, POR_PESSOA - 1);
         const n = { id: id(), pessoa }; db.rodar('INSERT INTO conversas (id,pessoa,sessao,agente,criada,usada,vence,dados) VALUES (?,?,?,?,?,?,?,?)', n.id, pessoa, sessao, agente, agora, agora, agora + VALE, cofre.fechar([], rotulo(n))); return linha(pessoa, sessao);
       });
-    } catch (e) { console.error('[conversa]', e.message); }
+    } catch (e) { registro.falha('conversa', e); }
     const turnos = l ? ler(l) : []; let c = l && curtas.get(l.id); if (!c) { c = { em: agora, mem: {} }; if (l) curtas.set(l.id, c); }
     if (c.em < agora - CURTA) Object.assign(c, { ultimo: null, ultimaAcao: null, opcoes: null, pendente: null }); c.em = agora;
     return { id: l?.id ?? null, turno, turnos, curta: c };
@@ -33,7 +34,7 @@ export function criarConversas({ db, cofre, agente = 'jarvis' }) {
         const t = [...ler(l), { em: c.turno, ...turno, ela: turno.ela.slice(0, 3000) }].sort((a, b) => a.em - b.em).slice(-TURNOS);
         db.rodar('UPDATE conversas SET dados=?,usada=?,vence=? WHERE id=?', cofre.fechar(t, rotulo(l)), agora, agora + VALE, l.id);
       });
-    } catch (e) { console.error('[conversa]', e.message); }
+    } catch (e) { registro.falha('conversa', e); }
   }
   return {
     abrir, guardar,

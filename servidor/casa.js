@@ -3,6 +3,7 @@ import { decidir, podeVerAparelho, ACOES, TIPOS } from '../comum/politica.js';
 import { CONEXOES, POTENCIA_PADRAO } from '../comum/catalogo.js';
 import { falar, entender, limpar, pareceOrdem } from '../comum/entender.js';
 import { id, erro, texto, ipDeCasa, diaLocal } from './util.js';
+import { criarRegistro } from './registro.js';
 import simulado from './conexoes/simulado.js';
 import samsungTv from './conexoes/samsung-tv.js';
 import homeAssistant from './conexoes/home-assistant.js';
@@ -10,7 +11,7 @@ import homeAssistant from './conexoes/home-assistant.js';
 const DRIVERS = { simulado, 'samsung-tv': samsungTv, 'home-assistant': homeAssistant };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600, prazoFila = 30000 }) {
+export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600, prazoFila = 30000, registro = criarRegistro() }) {
   const estados = new Map(); // id -> { estado, lido, erro }
   const casa = { get homeAssistant() { const v = db.ajuste('home_assistant'); return v ? cofre.abrir(v, 'home_assistant') : null; } };
   const abrirAp = (l) => l && { ...l, config: cofre.abrir(l.config, `ap:${l.id}`), casa };
@@ -30,12 +31,13 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
     return Promise.race([vez, new Promise((_, no) => { relogioFila = setTimeout(() => { venceu = true; no(new Error('Ainda estou terminando o pedido anterior. Tente de novo daqui a pouco.')); }, prazoFila); })]);
   }
   async function lerEstado(ap) {
-    try {
+    const t0 = Date.now(); try {
       const e = ap.tipo === 'camera' ? cameras?.estado(ap.id) || { gravando: false } : await DRIVERS[ap.conexao].estado(ap);
       if (ap.tipo === 'tv') { const t = projecao?.naTela(ap.id); if (t) e.tela = t; }
+      if (!e.semResposta) registro.ok('aparelhos', Date.now() - t0);
       if (!existe(ap.id)) return e; // removido enquanto a leitura andava
-      const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); try { habitos?.notar(ap, a?.estado, e, a?.lido); } catch (x) { console.error('[costumes]', x.message); } return e;
-    } catch (x) { if (existe(ap.id)) estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
+      const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); try { habitos?.notar(ap, a?.estado, e, a?.lido); } catch (x) { registro.falha('costumes', x); } return e;
+    } catch (x) { registro.falha('aparelhos', x); if (existe(ap.id)) estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
   }
   // null = não dá para conferir lendo o estado (ex.: tecla de volume)
   const confere = (acao, valor, e) => ({ ligar: e.ligado === true, desligar: e.ligado === false, temperatura: e.temperatura === valor, modo: e.modo === valor, vento: e.vento === valor, sem_vento: e.vento === 'sem vento', gravar: e.gravando === true, pausar_gravacao: e.gravando === false }[acao] ?? null);
@@ -58,7 +60,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
       if (acao === 'tirar_da_tela') { if (ap.conexao === 'samsung-tv') await DRIVERS[ap.conexao].comandar(ap, acao, null, salvarConfig(ap)).catch(() => {}); return { ...base, status: 'confirmado', estado: await lerEstado(ap) }; }
       if (ap.tipo === 'camera') await cameras.comandar(ap, acao);
       else r = await DRIVERS[ap.conexao].comandar(ap, acao, valor, salvarConfig(ap));
-    } catch (x) { return { ...base, status: 'falhou', motivo: /fetch|abort|timeout|ECONN|EHOST/i.test(x.message) ? '' : x.message }; }
+    } catch (x) { registro.falha('comando', x); return { ...base, status: 'falhou', motivo: /fetch|abort|timeout|ECONN|EHOST/i.test(x.message) ? '' : x.message }; }
     let e = null;
     if (r?.naoEnviado) { // nenhum comando saiu: só vale o que o aparelho responder agora
       e = await lerEstado(ap); const c = e && !e.semResposta ? confere(acao, valor, e) : null;
@@ -112,20 +114,21 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   }
 
   function validarConfig(conexao, tipo, c = {}, antiga = {}) {
-    if (!CONEXOES[conexao] || (conexao === 'camera') !== (tipo === 'camera')) throw erro(400, 'Escolha como conectar.');
+    if (!Object.hasOwn(CONEXOES, conexao || '') || (conexao === 'camera') !== (tipo === 'camera')) throw erro(400, 'Escolha como conectar.');
     if (conexao === 'simulado') return { inicial: c.inicial && typeof c.inicial === 'object' ? c.inicial : {} };
     if (conexao === 'samsung-tv') { if (tipo !== 'tv' || !ipDeCasa(c.ip)) throw erro(400, 'Preciso do IP da TV na rede de casa (ex.: 192.168.0.20).'); return { ...antiga, ip: c.ip.trim() }; }
     if (conexao === 'home-assistant') {
       const e = (v, obrig) => { if (!v && !obrig) return undefined; if (!/^[a-z_]+\.[a-z0-9_]+$/.test(v || '')) throw erro(400, 'O nome no Home Assistant é assim: climate.ar_do_quarto'); return v; };
-      return { entidade: e(c.entidade, true), entidadePotencia: e(c.entidadePotencia), entidadePorta: e(c.entidadePorta) };
+      const op = (k) => e(k in c ? c[k] : antiga[k]); // campo que não veio fica como estava; vazio apaga
+      return { entidade: e(c.entidade, true), entidadePotencia: op('entidadePotencia'), entidadePorta: op('entidadePorta') };
     }
     if (!ipDeCasa(c.ip)) throw erro(400, 'Preciso do IP da câmera na rede de casa (ex.: 192.168.0.30).');
-    return { ip: c.ip.trim(), usuario: String(c.usuario || 'admin').slice(0, 64), senha: c.senha ? String(c.senha).slice(0, 128) : antiga.senha || '', jeito: ['icsee', 'icsee2', 'intelbras', 'go2rtc'].includes(c.jeito) ? c.jeito : 'icsee', audio: !!c.audio };
+    return { ip: c.ip.trim(), usuario: String(c.usuario || antiga.usuario || 'admin').slice(0, 64), senha: c.senha ? String(c.senha).slice(0, 128) : antiga.senha || '', jeito: [c.jeito, antiga.jeito].find((j) => ['icsee', 'icsee2', 'intelbras', 'go2rtc'].includes(j)) || 'icsee', audio: !!(c.audio ?? antiga.audio) };
   }
 
   function salvarAparelho(d, pid = null) {
     const antigo = pid && aparelho(pid); if (pid && !antigo) throw erro(404, 'Aparelho não encontrado.');
-    const tipo = antigo?.tipo || d.tipo; if (!TIPOS[tipo]) throw erro(400, 'Escolha o tipo de aparelho.');
+    const tipo = antigo?.tipo || d.tipo; if (!Object.hasOwn(TIPOS, tipo || '')) throw erro(400, 'Escolha o tipo de aparelho.');
     const aid = pid || id(), cfg = validarConfig(d.conexao || antigo?.conexao, tipo, d.config || antigo?.config, antigo?.conexao === (d.conexao || antigo?.conexao) ? antigo?.config : {});
     const w = Number(d.watts ?? antigo?.watts ?? POTENCIA_PADRAO[tipo]); if (!(w >= 0 && w <= 15000)) throw erro(400, 'Potência em watts, de 0 a 15000.');
     const l = [texto(d.nome ?? antigo?.nome, 40, 'O nome'), String(d.comodo ?? antigo?.comodo ?? '').replace(/[<>]/g, '').slice(0, 30), String(d.modelo ?? antigo?.modelo ?? '').replace(/[<>]/g, '').slice(0, 40), d.conexao || antigo.conexao, cofre.fechar(cfg, `ap:${aid}`), w];
@@ -137,7 +140,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   // ------------------------------------------------------------ energia
   let ultimaLeitura = null;
   async function lerTudo(agora = Date.now()) {
-    const lista = todos(); await Promise.all(lista.map(lerEstado)); try { habitos?.presente(new Date(agora)); } catch (e) { console.error('[costumes]', e.message); }
+    const lista = todos(); await Promise.all(lista.map(lerEstado)); try { habitos?.presente(new Date(agora)); } catch (e) { registro.falha('costumes', e); }
     const h = ultimaLeitura ? Math.min((agora - ultimaLeitura) / 3600000, 0.1) : 0; ultimaLeitura = agora; // buraco (central desligada) não vira consumo
     if (!h) return;
     for (const ap of lista) {
@@ -174,7 +177,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
     for (const r of rotinas().filter((x) => x.ativa && x.hora === hm && x.ultima !== marca && (!x.dias.length || x.dias.includes(agora.getDay())))) {
       // Reserva antes de executar: outra passada, ou esta com a lista velha, não repete. Desligada no meio do caminho também não roda.
       if (!db.rodar('UPDATE rotinas SET ultima=? WHERE id=? AND ativa=1 AND ultima IS NOT ?', marca, r.id, marca).changes) continue;
-      await pedir({ pessoa: pessoaDe(r.pessoa), origem: 'rotina', itens: r.acoes }).catch((e) => console.error('[rotina]', e.message));
+      await pedir({ pessoa: pessoaDe(r.pessoa), origem: 'rotina', itens: r.acoes }).catch((e) => registro.falha('rotina', e));
     }
     for (const a of db.todos('SELECT * FROM agenda WHERE em<=?', +agora)) {
       if (!db.rodar('DELETE FROM agenda WHERE id=?', a.id).changes) continue; // outra passada já pegou, ou foi cancelado
@@ -182,13 +185,13 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
         const pessoa = pessoaDe(a.pessoa), itens = JSON.parse(a.acoes);
         if (a.em > +agora - 600000) await pedir({ pessoa, origem: 'rotina', itens });
         else auditar({ pessoa, origem: 'rotina', oque: `agendamento das ${new Date(a.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}: ${itens.map((i) => `${aparelho(i.aparelhoId)?.nome || 'aparelho removido'}: ${i.acao}`).join(', ')}`, resultado: 'perdido' });
-      } catch (e) { console.error('[agenda]', e.message); }
+      } catch (e) { registro.falha('agenda', e); }
     }
   }
 
   const visivel = (ap, pessoa) => {
     const s = estados.get(ap.id) || {};
-    return { id: ap.id, nome: ap.nome, tipo: ap.tipo, comodo: ap.comodo, estado: s.estado || null, lido: s.lido || null, fora: !!s.erro, acoes: Object.keys(ACOES[ap.tipo] || {}).filter((a) => decidir({ pessoa, aparelho: ap, acao: a, valor: undefined }).motivo !== 'Seu acesso não permite mexer nesse aparelho.'), ...(pessoa.papel === 'dono' ? { modelo: ap.modelo, conexao: ap.conexao, watts: ap.watts, ip: ap.config.ip, entidade: ap.config.entidade, erro: s.erro } : {}) };
+    return { id: ap.id, nome: ap.nome, tipo: ap.tipo, comodo: ap.comodo, estado: s.estado || null, lido: s.lido || null, fora: !!s.erro, acoes: Object.keys(ACOES[ap.tipo] || {}).filter((a) => decidir({ pessoa, aparelho: ap, acao: a, valor: undefined }).motivo !== 'Seu acesso não permite mexer nesse aparelho.'), ...(pessoa.papel === 'dono' ? { modelo: ap.modelo, conexao: ap.conexao, watts: ap.watts, ip: ap.config.ip, entidade: ap.config.entidade, entidadePotencia: ap.config.entidadePotencia, entidadePorta: ap.config.entidadePorta, ...(ap.tipo === 'camera' ? { usuario: ap.config.usuario, jeito: ap.config.jeito } : {}), erro: s.erro } : {}) };
   };
   return {
     demo, pedir, confirmar, auditar, aparelho, todos, lerEstado, lerTudo, energia, salvarAparelho, salvarRotina, rotinas, relogio, estados,

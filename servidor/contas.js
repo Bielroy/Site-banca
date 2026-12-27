@@ -26,7 +26,7 @@ export function criarContas({ db, cofre, origem }) {
   return {
     pessoa, rpId,
     convidar({ papel, dias = null, camera = false, por = null, pessoa: pid = null }) {
-      if (!PAPEIS[papel]) throw erro(400, 'Escolha um tipo de acesso.');
+      if (!Object.hasOwn(PAPEIS, papel || '')) throw erro(400, 'Escolha um tipo de acesso.');
       if (papel === 'visitante') dias = Math.min(Math.max(Number(dias) || 2, 1), 30); else dias = null;
       const codigo = segredo();
       db.rodar('INSERT INTO convites VALUES (?,?,?,?,?,?,?,?)', hash(codigo), papel, camera && papel === 'morador' ? 1 : 0, dias, pid, Date.now() + DIA, null, por);

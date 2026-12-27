@@ -5,6 +5,7 @@ import os from 'node:os';
 import { pintarTv, CSS_TV } from '../comum/tv.js';
 import { pode, podeVerAparelho, valida } from '../comum/politica.js';
 import { ipDeCasa } from './util.js';
+import { criarRegistro } from './registro.js';
 
 const PAGINA = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Central da casa</title><link rel="stylesheet" href="/tv.css"></head><body><div id="p">${pintarTv(null)}</div><script src="/tv.js"></script></body></html>`;
 // JavaScript antigo de propósito. Se a central fechar a porta, a página espera e volta sozinha no próximo pedido.
@@ -16,7 +17,7 @@ export function meuIp(ipTv, redes = os.networkInterfaces()) {
   return l.find(pre(3)) || l.find(pre(2)) || l[0] || null;
 }
 
-export function criarProjecao({ casa: casaDe, cameras, pessoaDe, porta = 8788, minutos = 10, espera = 12000 }) {
+export function criarProjecao({ casa: casaDe, cameras, pessoaDe, porta = 8788, minutos = 10, espera = 12000, registro = criarRegistro() }) {
   const telas = new Map(); // aparelho -> { oque, pessoa, ate, servidor, vista }
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const permitido = (p, oque) => valida(p) && (oque === 'casa' || pode(p, oque === 'camera' ? 'ver_camera' : 'ver_energia'));
@@ -53,7 +54,7 @@ export function criarProjecao({ casa: casaDe, cameras, pessoaDe, porta = 8788, m
         t = { viu: false }; telas.set(ap.id, t);
         if (ap.conexao !== 'simulado') {
           const ip = c.meuIpTeste || meuIp(c.ip); if (!ip) { telas.delete(ap.id); throw new Error('Este computador não está no Wi-Fi da casa.'); }
-          const s = http.createServer((q, r) => { try { atender(ap.id, c.ip, q, r); } catch (e) { console.error('[tv]', e.message); r.destroy(); } }); s.maxConnections = 12;
+          const s = http.createServer((q, r) => { try { atender(ap.id, c.ip, q, r); } catch (e) { registro.falha('tela_da_tv', e); r.destroy(); } }); s.maxConnections = 12;
           await new Promise((ok, no) => { s.once('error', no); s.listen(c.meuIpTeste ? 0 : porta, ip, ok); }).catch((e) => { telas.delete(ap.id); throw new Error(e.code === 'EADDRINUSE' ? 'Outra TV já está mostrando algo.' : 'Não consegui abrir a tela na rede de casa.'); });
           t.servidor = s; t.host = `${ip}:${s.address().port}`;
         }
