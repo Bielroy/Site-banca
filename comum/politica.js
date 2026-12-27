@@ -45,10 +45,11 @@ const DIREITOS = {
   ver_energia: ['dono', 'morador', 'leitura'], ver_geladeira: ['dono', 'morador', 'leitura'], ver_camera: ['dono'], ver_gravacoes: ['dono'],
   apagar_gravacao: ['dono'], convidar: ['dono'], cadastrar: ['dono'], ajustes: ['dono'], auditoria: ['dono'], diagnostico: ['dono'],
   rotinas: ['dono', 'morador'], habitos: ['dono', 'morador'], analisar: ['dono'], internet: ['dono', 'morador'], atalhos: ['dono', 'morador'],
+  quem_fala: ['dono', 'morador'], cadastrar_voz: ['dono', 'morador'], // ser chamado pelo nome; não abre mais nada
   voz_paga: ['dono', 'morador', 'visitante', 'crianca'], // voz natural e transcrição custam dinheiro
 };
 // Exigem Face ID/digital feito há poucos minutos.
-export const PEDE_PASSKEY = new Set(['ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'atalhos']);
+export const PEDE_PASSKEY = new Set(['ver_gravacoes', 'apagar_gravacao', 'convidar', 'cadastrar', 'ajustes', 'atalhos', 'cadastrar_voz']);
 
 export function pode(pessoa, direito) {
   if (!pessoa || !valida(pessoa)) return false;

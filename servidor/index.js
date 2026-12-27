@@ -11,6 +11,7 @@ import { criarIA } from './ia.js';
 import { criarConversas } from './conversas.js';
 import { criarTarefas } from './tarefas.js';
 import { criarClima } from './clima.js';
+import { criarQuem } from './quem.js';
 import { criarFrases } from './frases.js';
 import { criarPesquisa } from './pesquisa.js';
 import { indice } from '../comum/semelhanca.js';
@@ -45,6 +46,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const ia = criarIA({ db, env, url: urlIA, registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, pesquisa, habitos, env, registro });
+  const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const voz = criarVoz({ db, env, base: urlVoz, registro });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -64,10 +66,14 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
     'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
     'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
-    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: voz.ligada() && pode(s.pessoa, 'voz_paga'), ia: !!env.ANTHROPIC_API_KEY, demo, ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
+    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: voz.ligada() && pode(s.pessoa, 'voz_paga'), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
-    'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
+    'POST /api/conversa': [true, async ({ s, c }) => { const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; }],
+    'POST /api/quem/comecar': [true, ({ s }) => { exige(s, 'cadastrar_voz'); return { ok: true }; }], // pede a digital antes de gravar, não depois
+    'POST /api/quem/cadastrar': [true, ({ s, c }) => { exige(s, 'cadastrar_voz'); quem.cadastrar(s.pessoa, c); reg(s, 'cadastrou a própria voz'); return quem.meu(s.pessoa); }],
+    'POST /api/quem/apagar': [true, ({ s }) => { if (quem.apagar(s.pessoa.id)) reg(s, 'apagou a própria voz'); return { ok: true }; }],
+    'POST /api/quem/palpite': [true, ({ s, c }) => { exige(s, 'quem_fala'); limite(`quem:${s.pessoa.id}`, 20, 60000); return { quem: quem.palpite(s.pessoa, c.amostra) }; }],
     'POST /api/tarefa/passo': [true, ({ s, c }) => ({ ok: c.fim ? tarefas.fim(s.pessoa.id, c.id) : tarefas.passo(s.pessoa.id, c.id, c.passo) })],
     'POST /api/cena/mostrar': [true, async ({ s, c }) => { const naTv = projecao.cena.guardar(s.hash, s.pessoa, c); try { const r = await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: 'mostrar', valor: 'cena' }] }); return { ...r, naTv: naTv() }; } finally { naTv(); } }],
     'POST /api/cena/passo': [true, ({ s, c }) => ({ naTv: projecao.cena.passo(s.hash, s.pessoa, c) })],
@@ -97,7 +103,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
     'GET /api/diagnostico': [true, ({ s }) => { exige(s, 'diagnostico'); return diagnostico(); }],
-    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), tetoGb: db.ajuste('camera_teto_gb'), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
+    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), tetoGb: db.ajuste('camera_teto_gb'), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), quemFala: quem.ligado(), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
     'POST /api/ajustes': [true, ({ s, c }) => {
       exige(s, 'ajustes');
       if (c.nome !== undefined) { const n = String(c.nome).replace(/[<>]/g, '').trim().slice(0, 20); if (!n) throw erro(400, 'Dê um nome.'); db.ajustar('nome', n); }
@@ -107,6 +113,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
       if (c.soMovimento !== undefined) db.ajustar('gravar_so_movimento', !!c.soMovimento);
       if (c.vozPausada !== undefined) db.ajustar('voz_pausada', !!c.vozPausada);
       if (c.aprender !== undefined) { db.ajustar('aprender', !!c.aprender); habitos.mudou(); }
+      if (c.quemFala !== undefined) { const v = c.quemFala === true; if (!v && quem.ligado()) quem.apagarTodas(); db.ajustar('quem_fala', v); }
       if (c.semanal !== undefined) db.ajustar('analise_semanal', !!c.semanal);
       if (c.internet !== undefined) db.ajustar('internet', !!c.internet);
       if (c.cidade !== undefined) db.ajustar('cidade', String(c.cidade).replace(/[^\p{L} .'-]/gu, '').trim().slice(0, 40));
@@ -132,7 +139,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     // Atalho da Siri: token próprio, sem cookie, e nunca faz ação sensível.
     if (u.pathname === '/api/atalho' && req.method === 'POST') {
             const p = contas.porAtalho((req.headers.authorization || '').replace(/^Bearer /, '')); if (!p) throw erro(401, 'Atalho não reconhecido.'); limite(`atalho:${p.id}`, 30, 60000);
-      const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' });
+      const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' }); if (r.esqueceu) quem.apagar(p.id);
       return json(res, 200, { texto: r.texto });
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
