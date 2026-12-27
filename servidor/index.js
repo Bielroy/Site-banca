@@ -7,6 +7,7 @@ import { abrirBanco } from './banco.js';
 import { criarContas } from './contas.js';
 import { criarCasa } from './casa.js';
 import { criarCameras } from './camera.js';
+import { criarIA } from './ia.js';
 import { criarConversas } from './conversas.js';
 import { criarAssistente } from './assistente.js';
 import { criarVoz } from './voz.js';
@@ -34,9 +35,9 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), aviso: (m) => { avisos.nuvem = m; } });
   const avisos = { copia: null, nuvem: null }; // o último problema de cada área; null quando passou
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
-  const habitos = criarHabitos({ db, env, url: urlIA });
+  const ia = criarIA({ db, env, url: urlIA }), habitos = criarHabitos({ db, env, ia });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre }), assistente = criarAssistente({ db, casa, conversas, habitos, env, url: urlIA });
+  const conversas = criarConversas({ db, cofre }), assistente = criarAssistente({ db, casa, conversas, ia, habitos, env });
   const voz = criarVoz({ db, env, base: urlVoz });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env) });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -56,13 +57,13 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
     'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
     'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
-    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY, vozNatural: voz.ligada(), ia: !!env.ANTHROPIC_API_KEY, demo, ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
+    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: voz.ligada() && pode(s.pessoa, 'voz_paga'), ia: !!env.ANTHROPIC_API_KEY, demo, ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
     'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
-    'POST /api/voz': [true, async ({ s, bruto, tipo }) => ({ frase: await assistente.transcrever(bruto, tipo, s.pessoa) })],
-    'GET /api/vozes': [true, async () => ({ vozes: await voz.listar() })],
-    'POST /api/falar': [true, ({ c }) => voz.falar(c.texto, c.voz)],
+    'POST /api/voz': [true, async ({ s, bruto, tipo }) => { exige(s, 'voz_paga'); return { frase: await assistente.transcrever(bruto, tipo, s.pessoa) }; }],
+    'GET /api/vozes': [true, async ({ s }) => { exige(s, 'voz_paga'); return { vozes: await voz.listar() }; }],
+    'POST /api/falar': [true, ({ s, c }) => { exige(s, 'voz_paga'); return voz.falar(c.texto, c.voz, s.pessoa); }],
     'GET /api/energia': [true, ({ s, u }) => { exige(s, 'ver_energia'); const p = u.searchParams.get('periodo'); return casa.energia(['hoje', 'semana', 'mes'].includes(p) ? p : 'mes'); }],
     'GET /api/rotinas': [true, ({ s }) => { exige(s, 'rotinas'); return casa.rotinas(); }],
     'POST /api/rotinas': [true, ({ s, c }) => { exige(s, 'rotinas'); const aceitou = c.sugestao ? habitos.achar(s.pessoa, c.sugestao) : null, i = casa.salvarRotina(c, s.pessoa); aceitou?.('aceitar'); reg(s, `criou rotina ${c.nome}`); return { id: i }; }],
@@ -164,7 +165,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (emManutencao) return; emManutencao = true;
     try {
       await Promise.all([
-        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('uso da IA', () => ia.limpar()), tarefa('costumes', () => habitos.faxina()),
         tarefa('cópia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
         tarefa('faxina', () => cameras.faxina()),
         tarefa('análise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),

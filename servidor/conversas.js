@@ -30,7 +30,7 @@ export function criarConversas({ db, cofre, agente = 'jarvis' }) {
     try {
       db.transacao(() => {
         const l = db.um('SELECT * FROM conversas WHERE id=?', c.id); if (!l) return;
-        const t = [...ler(l), { em: c.turno, ...turno }].sort((a, b) => a.em - b.em).slice(-TURNOS);
+        const t = [...ler(l), { em: c.turno, ...turno, ela: turno.ela.slice(0, 3000) }].sort((a, b) => a.em - b.em).slice(-TURNOS);
         db.rodar('UPDATE conversas SET dados=?,usada=?,vence=? WHERE id=?', cofre.fechar(t, rotulo(l)), agora, agora + VALE, l.id);
       });
     } catch (e) { console.error('[conversa]', e.message); }

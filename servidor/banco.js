@@ -33,6 +33,8 @@ export const MIGRACOES = [
   CREATE TRIGGER IF NOT EXISTS aud_sem_apagar BEFORE DELETE ON auditoria WHEN old.em > (CAST(strftime('%s','now') AS INTEGER)-180*86400)*1000 BEGIN SELECT RAISE(ABORT,'auditoria recente não se apaga'); END;`),
   // 2: conversas por pessoa e sessão. "dados" vai cifrado; a cópia de segurança não leva esta tabela.
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS conversas (id TEXT PRIMARY KEY, pessoa TEXT NOT NULL REFERENCES pessoas(id), sessao TEXT NOT NULL, agente TEXT NOT NULL DEFAULT 'jarvis', criada INTEGER NOT NULL, usada INTEGER NOT NULL, vence INTEGER NOT NULL, dados TEXT NOT NULL, UNIQUE (pessoa, sessao, agente));`),
+  // 3: uso da IA por dia, sem o que foi dito. "estimada" é a entrada calculada pelo tamanho; entrada e saida vêm da resposta.
+  (db) => db.exec(`CREATE TABLE IF NOT EXISTS uso_ia_dia (dia TEXT NOT NULL, pessoa TEXT NOT NULL, agente TEXT NOT NULL, modelo TEXT NOT NULL, chamadas INTEGER NOT NULL DEFAULT 0, falhas INTEGER NOT NULL DEFAULT 0, estimada INTEGER NOT NULL DEFAULT 0, entrada INTEGER NOT NULL DEFAULT 0, saida INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (dia, pessoa, agente, modelo));`),
 ];
 
 /** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */

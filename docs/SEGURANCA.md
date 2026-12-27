@@ -12,7 +12,8 @@
 - **Costumes da casa ficam em casa.** São guardados por 90 dias, sem nome de pessoa, e só dono e morador veem. Mesmo assim mostram quando a casa costuma estar vazia: trate como segredo. O dono desliga ou apaga tudo em Ajustes (as cópias de segurança antigas ainda guardam por até 14 dias, e o registro de quem fez o quê é separado).
 - **Conversas** ficam no banco por 4 horas depois da última fala, cifradas e separadas por pessoa e por celular. Não vão para a cópia de segurança. Somem quando a pessoa sai, é removida ou diz "esquece tudo".
 - **Análise da IA** envia à Anthropic só o resumo: aparelhos, cômodos, costumes, rotinas, gasto e cidade, se preenchida. Não vão pessoas, câmera, IP nem senha. A semanal vem desligada.
-- **Internet não manda na casa.** Se a IA leu uma página, qualquer comando naquela resposta só sai com toque na tela. Visitante e criança não têm a pesquisa.
+- **Cotas da IA e da voz paga** são divididas por pessoa, com uma parte só do dono. Fica anotado, por 90 dias, quantas chamadas e tokens cada um usou, nunca o que foi dito.
+- **Internet não manda na casa.** Se a IA leu uma página, qualquer comando que ela peça naquela resposta, e nas seguintes enquanto a página estiver na conversa, só sai com toque na tela. Visitante e criança não têm a pesquisa.
 - **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.
 - **Remover alguém** vale no pedido seguinte e cancela os convites que a pessoa criou.
 - **Registro de quem fez o quê** por 180 dias. Nem o dono edita pelo app.
@@ -27,6 +28,7 @@
 | Energia | sim | sim | não | não | sim |
 | Câmera e gravações | sim | se o dono liberar | não | não | não |
 | Rotinas, costumes e sugestões | sim | sim | não | não | não |
+| Voz natural e transcrição pagas | sim | sim | sim | sim | não |
 | Mandar a IA analisar a casa | sim | não | não | não | não |
 | Convidar, cadastrar, ajustes | sim | não | não | não | não |
 
