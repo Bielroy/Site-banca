@@ -7,6 +7,8 @@ Seu Jarvis de casa, que aprende os costumes e sugere rotinas: aparelhos, convers
 - Como foi pensado: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 - Agentes (Cozinha, Meteorologista, Tradutor...): [docs/AGENTES.md](docs/AGENTES.md)
 - Como ela entende o que você fala, e a pesquisa: [docs/ENTENDER.md](docs/ENTENDER.md)
+- As duas IAs, o teto de gasto e as chaves: [docs/IA.md](docs/IA.md)
+- Reconhecer quem está falando: [docs/VOZ-DE-QUEM.md](docs/VOZ-DE-QUEM.md)
 - Segurança: [docs/SEGURANCA.md](docs/SEGURANCA.md)
 - Testes: `npm test` (o da câmera precisa do ffmpeg)
 

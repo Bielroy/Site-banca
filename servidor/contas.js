@@ -79,7 +79,7 @@ export function criarContas({ db, cofre, origem }) {
       if (p.papel === 'dono' && donos() < 2) throw erro(400, 'A casa precisa de pelo menos um dono.');
       db.transacao(() => {
         db.rodar('UPDATE pessoas SET removida=1 WHERE id=?', pid);
-        for (const t of ['sessoes', 'passkeys', 'atalhos', 'conversas', 'tarefas']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
+        for (const t of ['sessoes', 'passkeys', 'atalhos', 'conversas', 'tarefas', 'vozes']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
         db.rodar('DELETE FROM convites WHERE usado IS NULL AND (criado_por=? OR pessoa=?)', pid, pid); // senão voltaria por um convite guardado
         db.rodar('UPDATE rotinas SET ativa=0 WHERE pessoa=?', pid); db.rodar('DELETE FROM agenda WHERE pessoa=?', pid);
       });

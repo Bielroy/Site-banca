@@ -112,7 +112,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       let d; try { d = await ia.chamar({ pessoa, agente: ag.id === PADRAO ? 'jarvis' : `jarvis:${ag.id}`, modelo: ia.modeloDe(ag), max_tokens: 3500, system: ficha.system, ...(ficha.tools.length ? { tools: ficha.tools } : {}), messages }); } catch (e) {
         registro.agente(ag.id, 'falhas', e);
         // O que já foi feito na casa continua valendo; aviso sozinho não entra no histórico
-        return { texto: dito() || (e.publico ? e.message : 'Não consegui falar com a IA agora. Os comandos simples continuam funcionando.'), ...extra, ...(falas.length ? {} : { passageiro: true }), leuInternet, ag, ...parou() };
+        return { texto: dito() || (e.publico ? e.message : 'Não consegui falar com a IA agora. Os comandos simples continuam funcionando.'), ...extra, ...(falas.length ? {} : { passageiro: true }), leuInternet, ag, ...parou(), trocavel: !mexidos && !Object.keys(extra).some((k) => k !== 'fontes') && e.extra?.motivo !== 'cota' };
       }
       if (contarBuscas(db, d) || (d.content || []).some((c) => c.type === 'web_search_tool_result')) leuInternet = true; const ft = fontesDe(d.content); if (ft.length) extra.fontes = ft; messages.push({ role: 'assistant', content: d.content });
       const usos = (d.content || []).filter((c) => c.type === 'tool_use');
@@ -130,7 +130,21 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     }
     return { texto: dito() || 'Esse pedido ficou comprido demais. Tente por partes.', ...extra, ...(falas.length ? {} : { passageiro: true }), leuInternet, ag };
   }
-  const semModelo = (a, falta, pessoa) => (falta === 'sem_provedor' ? `O modelo escolhido para ${a.nome} no arquivo .env é de um provedor que esta central ainda não sabe usar.` : faltaIA(a, pessoa.papel === 'dono'));
+  /** Pergunta geral ao Gemini. Vai só a frase e o que ele mesmo já respondeu: sem nome, aparelhos, consumo, anotações, histórico ou ferramentas da casa. */
+  async function perguntarGemini({ pessoa, frase, turnos, ag }) {
+    const antes = recortar(ia.doGemini(turnos)), ferramentas = FERRAMENTAS.filter((f) => f.name === 'explicar_em_cena' && ag.ferramentas.includes(f.name)), volta = [];
+    try {
+      for (let i = 0; i < 2; i++) {
+        const d = await ia.geral({ pessoa, ag, frase, antes, ferramentas, volta }), usos = d.content.filter((c) => c.type === 'tool_use'), t = d.content.filter((c) => c.type === 'text').map((c) => c.text).join(' ').trim();
+        const cena = usos.filter((u) => u.name === 'explicar_em_cena').map((u) => validarCena(u.input)).find(Boolean); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena, ag, gemini: true };
+        if (!usos.length || !ferramentas.length) { if (t) return { texto: t, ag, gemini: true }; break; }
+        volta.push({ role: 'assistant', content: d.content }, { role: 'user', content: usos.map((u) => ({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify({ erro: 'Cena incompleta: mande titulo e passos com fala e texto.' }) })) });
+      }
+      throw Object.assign(new Error('Sem resposta.'), { code: 'gemini_vazio' });
+    } catch (e) { registro.falha('gemini', e); registro.agente(ag.id, 'falhas', e); return { texto: e.publico ? e.message : 'Não consegui falar com a IA agora. Os comandos simples continuam funcionando.', passageiro: true, ag, parou: { feitos: [] }, trocavel: e.extra?.motivo !== 'cota' }; }
+  }
+  const MOTIVO = { saldo: 'A conta da IA está sem saldo. Os comandos da casa continuam funcionando.', teto: 'A IA chegou ao limite de gasto deste mês. Os comandos da casa continuam funcionando.', privado: 'Isso parece envolver a casa ou alguém daqui, e a IA que está ligada só recebe perguntas gerais.', pausa: 'A cota grátis da IA acabou por enquanto. Tente mais tarde.', so_geral: 'O Gemini só recebe pergunta geral. Em MODELO_IA, no arquivo .env, precisa ficar um modelo Claude.' };
+  const semModelo = (a, falta, pessoa) => MOTIVO[falta] || (falta === 'sem_provedor' ? `O modelo escolhido para ${a.nome} no arquivo .env é de um provedor que esta central ainda não sabe usar.` : faltaIA(a, pessoa.papel === 'dono'));
 
   /** "Lembra que meu volume de filme é 18", "o que você lembra de mim?", "esquece tudo". Só entra o que a pessoa mandou guardar. */
   function anotar(pessoa, frase) {
@@ -146,16 +160,16 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
   }
 
   /** O que dá para pedir agora, para "o que você sabe fazer" e para o "não entendi". */
-  const temIA = () => !ia.falta(ia.modeloDe(agente(PADRAO))), dicas = (pessoa, aps, n) => exemplos(aps, { clima: vaiAInternet(pessoa) && !!clima.cidade(), energia: pode(pessoa, 'ver_energia') }, n);
+  const temClaude = (a = agente(PADRAO)) => !ia.falta(ia.modeloDe(a)), temIA = (pessoa) => temClaude() || ia.rota({ pessoa, frase: 'o que é fotossíntese', ag: agente(PADRAO) }).ordem.length > 0 /* uma pergunta geral qualquer teria resposta? */, dicas = (pessoa, aps, n) => exemplos(aps, { clima: vaiAInternet(pessoa) && !!clima.cidade(), energia: pode(pessoa, 'ver_energia') }, n);
   function sei(pessoa, aps) {
     const l = [aps.some((a) => a.acoes?.length) && 'mexer nos aparelhos', vaiAInternet(pessoa) && 'dizer como está o tempo', pode(pessoa, 'ver_energia') && 'falar do consumo', pode(pessoa, 'rotinas') && 'usar rotinas', 'ensinar receitas', 'fazer contas', vaiAInternet(pessoa) && 'pesquisar na Wikipédia', 'dizer a hora e o dia'].filter(Boolean);
-    return `Posso ${l.slice(0, -1).join(', ')} e ${l.at(-1)}. ${temIA() ? 'Também traduzo, indico filmes e músicas e monto passeios.' : 'Com a IA ligada, também traduzo, indico filmes e monto passeios.'}`;
+    return `Posso ${l.slice(0, -1).join(', ')} e ${l.at(-1)}. ${temIA(pessoa) ? 'Também traduzo, indico filmes e músicas e monto passeios.' : 'Com a IA ligada, também traduzo, indico filmes e monto passeios.'}`;
   }
   /** O tempo na cidade da casa, sem IA. null = não é com ele (outro lugar, ou falta a cidade e a IA pode ajudar). */
   async function tempo(pessoa, q, c) {
     const ag = agente('meteorologista'), minha = clima.cidade(), outro = q.lugar && (!minha || limpar(partirCidade(minha).nome) !== q.lugar && limpar(minha) !== q.lugar);
     if (!liberado(ag, pessoa)) return { texto: 'Seu acesso não inclui a pesquisa na internet, e a previsão do tempo vem de lá.', ag, humor: 'atento' };
-    if (db.ajuste('internet', true) && (outro || !minha) && temIA()) return null;
+    if (db.ajuste('internet', true) && (outro || !minha) && temClaude(ag)) return null;
     if (outro && minha) return { texto: `Sem a IA ligada, eu só sei o tempo de ${minha}, a cidade dos Ajustes.`, ag, humor: 'duvida', sugestoes: ['Vai chover hoje?'] };
     registro.agente(ag.id, 'pedidos');
     try { const { texto, forma } = responderTempo(await clima.prever(), q); c.tempo = Date.now(); return { texto, forma, fontes: [FONTE], sugestoes: q.quando === 'amanha' ? ['Previsão da semana'] : ['E amanhã?', 'Previsão da semana'], ag, humor: 'neutro' }; } catch (e) { if (!e.publico) throw e; if (e.status === 502) registro.agente(ag.id, 'falhas', e); return { texto: e.message, ag, humor: 'atento', passageiro: true }; }
@@ -194,11 +208,16 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
 
   /** Pergunta à IA com o agente escolhido. O pedido fica guardado até terminar: se a central cair ou a internet falhar, dá para retomar. */
   async function perguntar({ pessoa, sessao, frase, conversa, ag, tarefa = null }) {
-    const f = ia.falta(ia.modeloDe(ag)); if (f) return { texto: semModelo(ag, f, pessoa), ag, humor: 'atento', passageiro: true, ...(ag.exemplos.length ? { sugestoes: ag.exemplos } : {}) };
+    const { ordem, falta: f } = ia.rota({ pessoa, frase, ag, turnos: conversa.turnos, soClaude: !!tarefa?.feitos?.length }); if (f) return { texto: semModelo(ag, f, pessoa), ag, humor: 'atento', passageiro: true, ...(ag.exemplos.length ? { sugestoes: ag.exemplos } : {}) };
     let t = tarefa?.id || null; registro.agente(ag.id, 'pedidos');
     return ia.vez(pessoa, async () => {
       if (t) tarefas.retomar(t); else t = tarefas.comecar(pessoa.id, ag.id, { tipo: 'ia', frase }); let fim = { feitos: tarefa?.feitos || [] };
-      try { const { parou, ...r } = await chamarIA({ pessoa, sessao, origem: 'ia', frase, conversa: conversa.turnos, notas: db.ajuste(`notas:${pessoa.id}`, []), ag, retomada: tarefa ? { feitos: tarefa.feitos } : null }); fim = parou ? { feitos: [...fim.feitos, ...parou.feitos] } : null; return fim ? { ...r, humor: 'atento', sugestoes: ['Continua de onde paramos'] } : r; } finally { if (fim) tarefas.parou(t, fim); else tarefas.pronta(t); }
+      try {
+        let y; for (const quem of ordem) { // cada um tenta uma vez. Se algo já foi feito na casa, não troca: ninguém repete a ação
+          y = quem === 'gemini' ? await perguntarGemini({ pessoa, frase, turnos: conversa.turnos, ag }) : await chamarIA({ pessoa, sessao, origem: 'ia', frase, conversa: conversa.turnos, notas: db.ajuste(`notas:${pessoa.id}`, []), ag, retomada: tarefa ? { feitos: tarefa.feitos } : null }); if (!y.trocavel) break;
+        }
+        const { parou, trocavel: _, ...r } = y; fim = parou ? { feitos: [...fim.feitos, ...parou.feitos] } : null; return fim ? { ...r, humor: 'atento', sugestoes: ['Continua de onde paramos'] } : r;
+      } finally { if (fim) tarefas.parou(t, fim); else tarefas.pronta(t); }
     }).catch((x) => { if (!x.publico) { registro.falha('ia', x); registro.agente(ag.id, 'falhas', x); } return { texto: x.publico ? x.message : 'A IA não respondeu a tempo. Os comandos simples continuam funcionando.', passageiro: true, humor: 'atento', ag }; });
   }
 
@@ -227,10 +246,10 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     } else crua = palpite.dita;
     const op = palpite ? null : escolher(frase, c.opcoes); if (op) crua = frase = op;
     const fixo = () => (c.agente?.fixo && Date.now() - c.agente.em < 900000 ? agente(c.agente.id) : null);
-    const fecha = ({ passageiro, leuInternet, ...r }, guarda = r.texto) => {
+    const fecha = ({ passageiro, leuInternet, gemini, ...r }, guarda = r.texto) => {
       c.mem.ultimaFala = r.texto; if (fixo()) c.agente.em = Date.now(); else if (r.ag) c.agente = { id: r.ag.id, fixo: false, em: Date.now() };
       if (r.cena && !r.tarefa && sessao && r.cena.passos.length > 1) r.tarefa = tarefas.comecar(pessoa.id, r.ag?.id || 'cozinha', { tipo: 'cena', cena: r.cena, passo: 0 });
-      if (!passageiro) conversas.guardar(conversa, { eu: crua, ela: guarda, ...(leuInternet ? { web: true } : {}) }); return r; // falha, aviso de limite e cumprimento não viram fala da assistente
+      if (!passageiro) conversas.guardar(conversa, { eu: crua, ela: guarda, ...(leuInternet ? { web: true } : {}), ...(gemini ? { gemini: true } : {}) }); return r; // falha, aviso de limite e cumprimento não viram fala da assistente
     };
     const nota = anotar(pessoa, frase); if (nota) return nota.esqueceu ? nota : fecha({ texto: nota }); // o próprio "esquece tudo" também não fica
     const aps = casa.listar(pessoa), rot = pode(pessoa, 'rotinas') ? casa.rotinas().filter((r) => r.ativa) : [], semNome = limpar(frase).replace(new RegExp(`[ ,]+${limpar(nome()).replace(/[^a-z0-9 -]/g, '')}$`), '');
@@ -241,7 +260,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       const ch = chamado(frase);
       if (ch && !(ch.id === PADRAO && !fixo() && !ch.resto)) {
         const a = agente(ch.id); solta(); if (!liberado(a, pessoa)) return fecha({ texto: `Seu acesso não inclui o agente ${a.nome}.`, humor: 'atento', passageiro: true });
-        const f = ia.falta(ia.modeloDe(a)); c.agente = a.id === PADRAO || (f && a.exigeIA) ? null : { id: a.id, fixo: true, em: Date.now() }; // sem a IA, quem depende dela não prende a conversa
+        const f = temClaude(a) ? null : ia.rota({ pessoa, frase: 'o que é fotossíntese', ag: a }).falta; c.agente = a.id === PADRAO || (f && a.exigeIA) ? null : { id: a.id, fixo: true, em: Date.now() }; // sem a IA, quem depende dela não prende a conversa
         if (!ch.resto) return fecha({ texto: f && a.exigeIA ? semModelo(a, f, pessoa) : a.apresenta, ag: a, humor: f && a.exigeIA ? 'atento' : 'feliz', passageiro: true, ...(f || a.id !== 'cozinha' ? (a.exemplos.length ? { sugestoes: a.exemplos } : {}) : {}) });
         frase = ch.resto; assunto = a.id === PADRAO ? null : a.id;
       }
@@ -257,8 +276,8 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       const cr = traduz ? null : cruzamento(frase); if (cr) { solta(); return fecha(await cruza(pessoa, cr, frase, aps, rot)); }
       const q = perguntaTempo(frase, { recente: Date.now() - (c.tempo || 0) < 600000 }), r = q && !soTraduz(frase) && !aps.some((a) => q.lugar && limpar(a.comodo) === q.lugar) && fixo()?.id !== 'tradutor' ? await tempo(pessoa, q, c) : null; if (r) { solta(); return fecha(r); }
       const deCor = acharCena(frase); if (deCor) { solta(); return fecha({ texto: `${deCor.titulo}. Vamos lá.`, cena: deCor, ag: agente('cozinha') }, resumoCena(deCor)); }
-      // Com a IA ligada, pergunta sobre o mundo vai para ela, que pesquisa e resume melhor.
-      const w = traduz || temIA() ? null : perguntaMundo(palpite ? frase : crua.replace(new RegExp(`^\\s*(?:(?:oi|ei|ol[aá]|ok|hey|bom dia|boa tarde|boa noite|${nome().replace(/[^\p{L}\p{N} ]/gu, '')})[\\s,!.]+)*`, 'iu'), '')), daCasa = w && ` ${limpar(w.termo)} `, local = w && aps.some((a) => [a.nome, a.comodo].some((x) => x && limpar(x).length > 3 && daCasa.includes(` ${limpar(x)} `)));
+      // Com uma IA que possa receber esta frase, pergunta sobre o mundo vai para ela.
+      const w = traduz || ia.rota({ pessoa, frase: crua, ag: agente(PADRAO), turnos: conversa.turnos }).ordem.length ? null : perguntaMundo(palpite ? frase : crua.replace(new RegExp(`^\\s*(?:(?:oi|ei|ol[aá]|ok|hey|bom dia|boa tarde|boa noite|${nome().replace(/[^\p{L}\p{N} ]/gu, '')})[\\s,!.]+)*`, 'iu'), '')), daCasa = w && ` ${limpar(w.termo)} `, local = w && aps.some((a) => [a.nome, a.comodo].some((x) => x && limpar(x).length > 3 && daCasa.includes(` ${limpar(x)} `)));
       if (w && !local && (w.tipo !== 'sobre' || (adivinhar(frase).nivel !== 'certo' && interpretar(frase, aps, {}, structuredClone(c.mem)).tipo === 'nao_entendi'))) { solta(); return fecha(await mundo(pessoa, w)); }
       assunto ||= porAssunto(frase); if (assunto === PADRAO) assunto = null;
     }
@@ -287,13 +306,13 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     else if (e.tipo === 'consulta' && e.sobre === 'camera') r = pode(pessoa, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
     else if (e.tipo === 'consulta') { for (const i of e.ids) await casa.lerEstado(casa.aparelho(i)); r = { texto: casa.listar(pessoa).filter((a) => e.ids.includes(a.id)).map(fraseEstado).join(' ') }; }
     else {
-      const id = escolherAgente(frase, c.agente), ag = emCondicao(agente(id), pessoa) ? agente(id) : agente(PADRAO), falta = ia.falta(ia.modeloDe(ag));
+      const id = escolherAgente(frase, c.agente), ag = emCondicao(agente(id), pessoa) ? agente(id) : agente(PADRAO), { falta } = ia.rota({ pessoa, frase: crua, ag, turnos: conversa.turnos });
       const pal = palpite || e.motivo === 'rotina' || (assunto && !['cozinha', 'meteorologista'].includes(assunto)) || soTraduz(frase) || fixo()?.id === 'tradutor' || /\b(amanha|mais tarde|daqui)\b.*\b(liga|desliga|apaga|acende)|\b(liga|desliga|apaga|acende)\b.*\b(amanha|mais tarde|daqui)\b/.test(limpar(frase)) ? null : palpitar({ pessoa, frase, aps, c, comIA: !falta });
       if (pal?.vai) return pensar({ pessoa, sessao, frase: pal.vai, origem, palpite: { dita: crua } });
       if (pal) r = pal;
-      else if (falta && pedeCena(frase)) r = { texto: `Sem a IA ligada, eu só sei de cor: ${SEI_DE_COR.join(', ')}.`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true };
+      else if (falta && pedeCena(frase)) r = { texto: `${falta === 'sem_chave' ? 'Sem a IA ligada' : 'Sem a IA agora'}, eu só sei de cor: ${SEI_DE_COR.join(', ')}.`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true };
       else if (falta && e.motivo === 'rotina') r = { texto: 'Para automatizar, crie uma rotina na aba Rotinas.' };
-      else if (falta === 'sem_chave' && (ag.id === PADRAO || !ag.exigeIA)) { const l = ag.id === PADRAO || !ag.exemplos.length ? dicas(pessoa, aps) : ag.exemplos; r = { texto: `Essa eu ainda não sei responder sem a IA ligada. Dá para dizer, por exemplo: ${l.map((x) => `"${x}"`).join(', ').replace(/, ([^,]*)$/, ' ou $1')}.`, sugestoes: l, ag, humor: 'duvida', passageiro: true, ...(parecePergunta(frase) && vaiAInternet(pessoa) ? { links: [linkDeBusca(frase)] } : {}) }; }
+      else if (['sem_chave', 'teto', 'saldo', 'privado', 'pausa'].includes(falta) && (ag.id === PADRAO || !ag.exigeIA)) { const l = ag.id === PADRAO || !ag.exemplos.length ? dicas(pessoa, aps) : ag.exemplos; r = { texto: `${MOTIVO[falta] || 'Essa eu ainda não sei responder sem a IA ligada.'} Dá para dizer, por exemplo: ${l.map((x) => `"${x}"`).join(', ').replace(/, ([^,]*)$/, ' ou $1')}.`, sugestoes: l, ag, humor: 'duvida', passageiro: true, ...(parecePergunta(frase) && vaiAInternet(pessoa) ? { links: [linkDeBusca(frase)] } : {}) }; }
       else r = await perguntar({ pessoa, sessao, frase: crua, conversa, ag });
       const { mandado: m, ...resto } = r; r = resto; const i = m && ['confirmado', 'enviado'].includes(m.status) && { aparelhoId: String(m.aparelhoId), acao: m.acao, ...(m.valor != null ? { valor: m.valor } : {}) }, t = i && apelido(frase, [i]);
       if (i) { lembrar(c.mem, [i], aps); c.ultimo = i.aparelhoId; c.ultimaAcao = i.acao; const s = sugerir(c.mem, casa.listar(pessoa)); if (s.length) r.sugestoes = s; }

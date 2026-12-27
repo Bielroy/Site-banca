@@ -1,6 +1,6 @@
 // Como a central está, para o dono. Só números e códigos: sem nomes, frases, endereços ou chaves.
 import { diaLocal } from './util.js';
-export function criarDiagnostico({ db, casa, cameras, copias, registro, livre }) {
+export function criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre }) {
   const inicio = Date.now(), cpu0 = process.cpuUsage(), n = (sql, ...p) => db.um(sql, ...p).n;
   return () => {
     const agora = Date.now(), cpu = process.cpuUsage(cpu0), sobra = livre(), aps = casa.todos();
@@ -10,6 +10,7 @@ export function criarDiagnostico({ db, casa, cameras, copias, registro, livre })
       banco: { versao: db.um('PRAGMA user_version').user_version, inteiro }, copia: copias.ultima(), sessoes: n('SELECT COUNT(*) n FROM sessoes WHERE vence>?', agora), conversas: n('SELECT COUNT(*) n FROM conversas WHERE vence>?', agora),
       aparelhos: { total: aps.length, semResposta: aps.filter((a) => { const s = casa.estados.get(a.id); return !!s?.erro || !!s?.estado?.semResposta; }).length },
       ia: { ...db.um('SELECT COALESCE(SUM(chamadas),0) chamadas,COALESCE(SUM(falhas),0) falhas,COALESCE(SUM(estimada),0) estimada,COALESCE(SUM(entrada),0) entrada,COALESCE(SUM(saida),0) saida FROM uso_ia_dia WHERE dia=?', diaLocal()) },
+      cerebros: ia.diagnostico(),
       tarefas: n('SELECT COUNT(*) n FROM tarefas WHERE vence>?', agora),
       ...registro.ver(),
     };

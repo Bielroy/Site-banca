@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { FORMAS, validarCena, acharCena, comandoCena } from '../comum/cenas.js';
+import { FORMAS, SEI_DE_COR, validarCena, acharCena, comandoCena, formaDaFala } from '../comum/cenas.js';
 import { montar } from './ajuda.js';
 
 test('cena: receita de cor, navegação falada e limpeza', () => {
@@ -29,4 +29,19 @@ test('IA: cena, frase aprendida, correção e anotações', async (t) => {
   await diz('acorda o telão da galera'); await diz('não'); const n = vezes; await diz('acorda o telão da galera'); assert.ok(vezes > n, 'corrigido, esquece');
   assert.match((await diz('Lembra que meu volume de filme é 18')).texto, /Anotado/); assert.match((await diz('o que você lembra de mim?')).texto, /volume de filme é 18/); await diz('receita de pudim'); assert.match(vistos.at(-1).system, /volume de filme/);
   assert.match((await diz('lembra que minha senha é 123')).texto, /não guardo/); await diz('esquece tudo'); assert.match((await diz('o que você lembra de mim?')).texto, /ainda não/);
+});
+test('o que se fala vira objeto, menos em assunto triste ou de susto', () => {
+  for (const [f, x] of [['quem ganhou o futebol ontem?', 'bola'], ['me fala da Lua', 'lua'], ['receita de bolo de cenoura', 'bolo'], ['toca uma música', 'nota'], ['Obrigada!', 'coracao'], ['curiosidade sobre gatos', 'gato'], ['wi-fi caiu', 'roteador'], ['vou viajar de avião', 'aviao']]) assert.equal(formaDaFala(f), x, f);
+  for (const f of ['meu gato morreu', 'cheiro de gás em casa', 'levei o cachorro no hospital', 'acidente de carro', 'na segunda-feira', 'todo mundo chegou', 'oi, tudo bem?', '', null, '<b>']) assert.equal(formaDaFala(f), '', String(f));
+  const de = (p) => validarCena({ passos: [{ fala: 'a', ...p }] }).passos[0].forma; assert.equal(de({ forma: 'maçã' }), 'maca'); assert.equal(de({ forma: 'Avião' }), 'aviao'); assert.equal(de({ icone: '🍕' }), 'pizza'); assert.equal(de({ icone: '✈️' }), 'aviao'); assert.equal(de({ icone: '🦑' }), undefined, 'sem forma, fica o emoji'); assert.equal(de({ texto: '3 tomates' }), 'tomate'); assert.equal(de({ forma: 'gato', icone: '🍕' }), 'gato');
+});
+test('receitas e explicações de cor: completas, com forma em cada passo e com os cuidados', () => {
+  const tudo = (f) => { const c = acharCena(f); assert.ok(c, f); assert.ok(c.passos.length >= 5 && c.passos.every((p) => FORMAS.includes(p.forma) && p.fala.length < 320 && p.texto.length <= 60), f); return { c, t: c.passos.map((p) => p.fala).join(' ') }; };
+  for (const n of SEI_DE_COR) tudo(`receita de ${n}`); assert.match(tudo('como fazer frango na airfryer').t, /Não lave o frango cru.*74 graus.*rosado/); assert.match(tudo('receita de hambúrguer').t, /71 graus/); assert.match(tudo('como faz pipoca').t, /tampa.*4 anos/); assert.match(tudo('como cozinhar arroz').t, /duas horas/);
+  const l = tudo('Jarvis, como trocar uma lâmpada?'); assert.match(l.c.passos[1].fala, /disjuntor/); assert.match(l.t, /eletricista/); assert.match(tudo('como desentupir a pia').t, /Nunca misture/); assert.match(tudo('como lavar roupa').t, /gás tóxico/);
+  for (const f of ['por que chove?', 'como se forma o arco-íris', 'por que a lua muda de forma', 'como reiniciar o roteador', 'como limpar o filtro do ar-condicionado', 'como pendurar um quadro']) tudo(f);
+  for (const f of ['troca a lâmpada', 'vai chover amanhã?', 'reinicia o roteador', 'receita de arroz de forno', 'não quero receita de arroz', 'limpa a casa', 'liga a lâmpada']) assert.equal(acharCena(f), null, f);
+});
+test('com a casa ligada, a explicação chega pela conversa e não vira comando nem previsão', async (t) => {
+  const m = await montar(); t.after(m.fim); m.ap('Luz da sala', 'luz', 'Sala'); for (const [f, x] of [['como trocar uma lâmpada', 'Trocar uma lâmpada'], ['por que chove?', 'Por que chove'], ['receita de café', 'Café coado']]) { const r = (await m.dono.post('/api/conversa', { frase: f })).d; assert.equal(r.cena?.titulo, x, `${f}: ${r.texto}`); assert.ok(!r.resultados); }
 });
