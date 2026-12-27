@@ -12,14 +12,24 @@ const DICA = { name: 'anotar_dica', description: 'Mostra uma dica no app da fam�
 export function criarHabitos({ db, env = process.env, url = 'https://api.anthropic.com/v1/messages' }) {
   let casa = null, cache = null;
   const automatico = new Map(); // aparelho -> quando uma rotina mexeu nele (para não aprender com a própria rotina)
+  const sumidos = new Map(); // aparelho que parou de responder: { em, ligado: como estava, contou }
   const ligado = () => db.ajuste('aprender', true);
   const respostas = () => db.todos('SELECT base,min,tipo,resposta,em FROM habitos_respostas WHERE em>?', Date.now() - 120 * DIA);
   const eventos = () => db.todos('SELECT em,aparelho,acao,valor,auto FROM eventos WHERE em>? ORDER BY em', Date.now() - GUARDA * DIA);
 
   /** Chamado a cada leitura. antes/depois = estados; vale também para o controle remoto e o botão da parede. */
   function notar(ap, antes, depois, lidoAntes, agora = Date.now()) {
-    if (!ligado() || ap.tipo === 'camera' || !antes || !depois || !lidoAntes || agora - lidoAntes > 300000) return; // sem leitura recente não dá para saber a hora
-    const grava = (acao, valor = null) => { db.rodar('INSERT INTO eventos (em,aparelho,acao,valor,auto) VALUES (?,?,?,?,?)', agora, ap.id, acao, valor, (({ em, ligado: l } = { em: 0 }) => (agora - em < 180000 && l === depois.ligado ? 1 : 0))(automatico.get(ap.id))); cache = null; };
+    const recente = !!antes && !!lidoAntes && agora - lidoAntes <= 300000; if (!recente || !ligado()) sumidos.delete(ap.id);
+    if (!ligado() || ap.tipo === 'camera' || !depois || (!recente && !depois.semResposta)) return; // sem leitura recente não dá para saber a hora
+    const grava = (acao, valor = null, em = agora) => { db.rodar('INSERT INTO eventos (em,aparelho,acao,valor,auto) VALUES (?,?,?,?,?)', em, ap.id, acao, valor, (({ em: quando, ligado: l } = { em: 0 }) => (em - quando < 180000 && l === depois.ligado ? 1 : 0))(automatico.get(ap.id))); cache = null; };
+    // Uma leitura lenta não é "desligou": só conta se continuar sem resposta na leitura seguinte (a cada 30 s), com a hora em que sumiu.
+    const s = sumidos.get(ap.id);
+    if (depois.semResposta) {
+      if (!s) sumidos.set(ap.id, { em: agora, ligado: recente ? antes.ligado : undefined, contou: false });
+      else if (!s.contou && agora - s.em >= 20000) { s.contou = true; if (s.ligado === true) grava('desligar', null, s.em); }
+      return;
+    }
+    if (s) { sumidos.delete(ap.id); if (!s.contou) antes = { ...antes, ligado: s.ligado }; }
     if (ap.tipo === 'geladeira') { if (antes.porta && depois.porta && antes.porta !== depois.porta) grava(depois.porta === 'aberta' ? 'porta_abriu' : 'porta_fechou'); return; }
     if (typeof antes.ligado === 'boolean' && typeof depois.ligado === 'boolean' && antes.ligado !== depois.ligado) grava(depois.ligado ? 'ligar' : 'desligar', typeof depois.temperatura === 'number' ? depois.temperatura : null);
   }
@@ -55,7 +65,7 @@ export function criarHabitos({ db, env = process.env, url = 'https://api.anthrop
     if (!['aceitar', 'recusar'].includes(resposta)) throw erro(400, 'Resposta estranha.');
     const f = achar(pessoa, qual); if (!f) throw erro(404, 'Essa sugestão já não vale.'); f(resposta); return { ok: true };
   }
-  function esquecer() { for (const t of ['eventos', 'observado', 'habitos_respostas', 'dicas']) db.rodar(`DELETE FROM ${t}`); cache = null; }
+  function esquecer() { for (const t of ['eventos', 'observado', 'habitos_respostas', 'dicas']) db.rodar(`DELETE FROM ${t}`); sumidos.clear(); cache = null; }
 
   function frase(pessoa) {
     const v = ver(pessoa); if (!v.ligado) return 'O aprendizado está desligado nos Ajustes.';

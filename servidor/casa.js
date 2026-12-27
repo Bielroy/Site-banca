@@ -10,7 +10,7 @@ import homeAssistant from './conexoes/home-assistant.js';
 const DRIVERS = { simulado, 'samsung-tv': samsungTv, 'home-assistant': homeAssistant };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600 }) {
+export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600, prazoFila = 30000 }) {
   const estados = new Map(); // id -> { estado, lido, erro }
   const casa = { get homeAssistant() { const v = db.ajuste('home_assistant'); return v ? cofre.abrir(v, 'home_assistant') : null; } };
   const abrirAp = (l) => l && { ...l, config: cofre.abrir(l.config, `ap:${l.id}`), casa };
@@ -21,11 +21,18 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   function auditar({ pessoa, origem, oque, resultado }) {
     db.rodar('INSERT INTO auditoria (em,pessoa,nome,origem,oque,resultado) VALUES (?,?,?,?,?,?)', Date.now(), pessoa?.id ?? null, pessoa?.nome ?? 'Central', origem, String(oque).slice(0, 200), String(resultado).slice(0, 200));
   }
+  /** Um comando por vez em cada aparelho (tecla que alterna não pode sair em dobro); aparelhos diferentes seguem em paralelo. Quem espera demais desiste sem mexer em nada. */
+  const filas = new Map();
+  function naFila(aid, fn) {
+    let venceu = false, relogioFila; const vez = (filas.get(aid) || Promise.resolve()).then(() => { clearTimeout(relogioFila); return venceu ? null : fn(); });
+    const fim = vez.catch(() => {}).then(() => { if (filas.get(aid) === fim) filas.delete(aid); }); filas.set(aid, fim);
+    return Promise.race([vez, new Promise((_, no) => { relogioFila = setTimeout(() => { venceu = true; no(new Error('Ainda estou terminando o pedido anterior. Tente de novo daqui a pouco.')); }, prazoFila); })]);
+  }
   async function lerEstado(ap) {
     try {
       const e = ap.tipo === 'camera' ? cameras?.estado(ap.id) || { gravando: false } : await DRIVERS[ap.conexao].estado(ap);
       if (ap.tipo === 'tv') { const t = projecao?.naTela(ap.id); if (t) e.tela = t; }
-      const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); habitos?.notar(ap, a?.estado, e, a?.lido); return e;
+      const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); try { habitos?.notar(ap, a?.estado, e, a?.lido); } catch (x) { console.error('[costumes]', x.message); } return e;
     } catch (x) { estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
   }
   // null = não dá para conferir lendo o estado (ex.: tecla de volume)
@@ -37,16 +44,25 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
     const r = await projecao.mostrar(ap, valor, pessoa, (url) => d.abrirPagina(ap, url, salvarConfig(ap))), e = await lerEstado(ap);
     return r.visto ? { ...base, status: 'confirmado', estado: e } : { ...base, status: 'enviado', estado: e, aviso: `A TV não abriu sozinha. No navegador da TV, abra ${r.url.replace('http://', '')} e deixe aberto: depois eu troco a imagem daqui.` };
   }
-  async function executar(ap, acao, valor, pessoa) {
-    const base = { aparelhoId: ap.id, acao, valor };
+  function executar(ap, acao, valor, pessoa) {
+    // Relê o cadastro na vez dele: o pedido da frente pode ter guardado o token da TV, ou o aparelho pode ter sido removido.
+    return naFila(ap.id, () => { const atual = aparelho(ap.id); if (!atual) throw new Error('Esse aparelho foi removido.'); return mexer(atual, acao, valor, pessoa); }).catch((x) => ({ aparelhoId: ap.id, acao, valor, status: 'falhou', motivo: x.message }));
+  }
+  async function mexer(ap, acao, valor, pessoa) {
+    const base = { aparelhoId: ap.id, acao, valor }; let r = null;
     try {
       if (acao === 'mostrar') return await naTv(ap, valor, pessoa, base);
       if (ap.tipo === 'tv' && (acao === 'tirar_da_tela' || acao === 'desligar' || acao === 'app')) projecao?.tirar(ap.id);
       if (acao === 'tirar_da_tela') { if (ap.conexao === 'samsung-tv') await DRIVERS[ap.conexao].comandar(ap, acao, null, salvarConfig(ap)).catch(() => {}); return { ...base, status: 'confirmado', estado: await lerEstado(ap) }; }
       if (ap.tipo === 'camera') await cameras.comandar(ap, acao);
-      else await DRIVERS[ap.conexao].comandar(ap, acao, valor, salvarConfig(ap));
+      else r = await DRIVERS[ap.conexao].comandar(ap, acao, valor, salvarConfig(ap));
     } catch (x) { return { ...base, status: 'falhou', motivo: /fetch|abort|timeout|ECONN|EHOST/i.test(x.message) ? '' : x.message }; }
     let e = null;
+    if (r?.naoEnviado) { // nenhum comando saiu: só vale o que o aparelho responder agora
+      e = await lerEstado(ap); const c = e && !e.semResposta ? confere(acao, valor, e) : null;
+      if (c === null) return { ...base, status: 'enviado', estado: e, aviso: `${ap.nome}: não respondeu, então não mandei nada. Pode já estar desligada ou fora do Wi-Fi.` };
+      return c ? { ...base, status: 'confirmado', estado: e } : { ...base, status: 'falhou', estado: e, motivo: 'demorou a responder e continua ligada. Tente de novo.' };
+    }
     for (let i = 0; i < (acao === 'ligar' ? 8 : 5); i++) {
       e = await lerEstado(ap);
       if (ap.conexao === 'simulado' && e) return { ...base, status: 'confirmado', estado: e };
@@ -154,12 +170,17 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   async function relogio(pessoaDe, agora = new Date()) {
     const hm = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`, marca = `${diaLocal(agora)} ${hm}`;
     for (const r of rotinas().filter((x) => x.ativa && x.hora === hm && x.ultima !== marca && (!x.dias.length || x.dias.includes(agora.getDay())))) {
-      db.rodar('UPDATE rotinas SET ultima=? WHERE id=?', marca, r.id);
+      // Reserva antes de executar: outra passada, ou esta com a lista velha, não repete. Desligada no meio do caminho também não roda.
+      if (!db.rodar('UPDATE rotinas SET ultima=? WHERE id=? AND ativa=1 AND ultima IS NOT ?', marca, r.id, marca).changes) continue;
       await pedir({ pessoa: pessoaDe(r.pessoa), origem: 'rotina', itens: r.acoes }).catch((e) => console.error('[rotina]', e.message));
     }
     for (const a of db.todos('SELECT * FROM agenda WHERE em<=?', +agora)) {
-      db.rodar('DELETE FROM agenda WHERE id=?', a.id);
-      if (a.em > +agora - 600000) await pedir({ pessoa: pessoaDe(a.pessoa), origem: 'rotina', itens: JSON.parse(a.acoes) }).catch((e) => console.error('[agenda]', e.message));
+      if (!db.rodar('DELETE FROM agenda WHERE id=?', a.id).changes) continue; // outra passada já pegou, ou foi cancelado
+      try {
+        const pessoa = pessoaDe(a.pessoa), itens = JSON.parse(a.acoes);
+        if (a.em > +agora - 600000) await pedir({ pessoa, origem: 'rotina', itens });
+        else auditar({ pessoa, origem: 'rotina', oque: `agendamento das ${new Date(a.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}: ${itens.map((i) => `${aparelho(i.aparelhoId)?.nome || 'aparelho removido'}: ${i.acao}`).join(', ')}`, resultado: 'perdido' });
+      } catch (e) { console.error('[agenda]', e.message); }
     }
   }
 

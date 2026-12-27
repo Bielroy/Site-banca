@@ -56,8 +56,8 @@ export default {
       if (!ap.config.mac) throw new Error('Ligue a TV pelo controle uma vez para eu aprender o endereço dela.');
       return void await acordar(ap.config.mac);
     }
-    if (acao === 'desligar' && !ligada) return; // KEY_POWER alterna: sem conferir, "desligar" ligaria a TV
-    if (!ligada) throw new Error('A TV está desligada.');
+    if (acao === 'desligar' && !ligada) return d ? undefined : { naoEnviado: true }; // KEY_POWER alterna: sem conferir, "desligar" ligaria a TV
+    if (!ligada) throw new Error(d ? 'A TV está desligada.' : 'A TV não respondeu. Ela pode estar desligada.');
     if (acao === 'app') { const r = await fetch(`${http(ap)}applications/${APPS[valor]}`, { method: 'POST', signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('A TV não abriu esse aplicativo.'); return; }
     return teclas(ap, TECLAS[acao], acao.startsWith('volume') ? valor : 1, salvar);
   },

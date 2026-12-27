@@ -23,7 +23,7 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, opcTv } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -34,7 +34,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   let ultimoAviso = null;
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
   const habitos = criarHabitos({ db, env, url: urlIA });
-  casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo }); habitos.usar(casa);
+  casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila }); habitos.usar(casa);
   const assistente = criarAssistente({ db, casa, habitos, env, url: urlIA });
   const voz = criarVoz({ db, env, base: urlVoz });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env) });
