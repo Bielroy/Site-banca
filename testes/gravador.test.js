@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 
 const casaDoFalso = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-')), falso = path.join(casaDoFalso, 'ffmpeg'), jeito = path.join(casaDoFalso, 'jeito.json');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms)), ate = async (fn, ms = 8000) => { const fim = Date.now() + ms; while (Date.now() < fim) { if (await fn()) return true; await espera(20); } return false; };
@@ -78,4 +80,9 @@ test('banco voltou de uma cópia: gravação que já está na nuvem não some da
 test('câmera pausada logo depois de editada continua pausada', async (t) => {
   comportar(); const m = await montar(); t.after(m.fim); const i = m.ap('Cam', 'camera', '', { ip: '192.168.0.30' }, 'camera'); assert.equal((await m.dono.post('/api/aparelhos', { id: i, nome: 'Cam 2' })).st, 200);
   await m.c.cameras.comandar(m.c.casa.aparelho(i), 'pausar_gravacao'); await espera(1300); assert.deepEqual(gravadores(), []); assert.equal(m.c.cameras.estado(i).gravando, false);
+});
+test('vídeo que saiu do limite de memória é solto de verdade, não só da conta', async (t) => {
+  v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'), b = bancada(t, { mexe: async () => 3 }), usado = async () => { await espera(20); gc(); await espera(20); gc(); return process.memoryUsage().arrayBuffers; };
+  const f = path.join(b.pasta, 'g.mp4'); for (let i = 0; i < 6; i++) { fs.writeFileSync(f, Buffer.alloc(20e6, i)); await b.cam.guardar('cam', f); } const l = b.todas(), antes = await usado();
+  for (const g of l) await b.cam.abrir(g); const cheio = await usado() - antes; assert.ok(cheio < 60e6, `${Math.round(cheio / 1e6)} MB presos`); for (const g of l) await b.cam.apagar(g); const vazio = await usado() - antes; assert.ok(vazio < 10e6, `${Math.round(vazio / 1e6)} MB depois de apagar`);
 });

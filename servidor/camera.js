@@ -105,8 +105,10 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
     try { do { denovo = false; for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=0 AND local=1 AND chave IS NOT NULL ORDER BY inicio LIMIT 200')) { if (!fs.existsSync(arqDe(g.id))) { /* banco restaurado de uma cópia: ela pode já ter subido */ if (await r2.existe?.(nuvemDe(g))) db.rodar('UPDATE gravacoes SET na_nuvem=1,local=0 WHERE id=?', g.id); else db.rodar('DELETE FROM gravacoes WHERE id=?', g.id); continue; } const t0 = Date.now(); await r2.enviar(nuvemDe(g), fs.readFileSync(arqDe(g.id))); registro.ok('nuvem', Date.now() - t0); if (!db.rodar('UPDATE gravacoes SET na_nuvem=1 WHERE id=? AND chave IS NOT NULL', g.id).changes) await r2.apagar(nuvemDe(g)); /* apagada durante o envio */ } } while (denovo); aviso(null); }
     catch (e) { registro.falha('nuvem', e); aviso(`Nuvem: ${e.message}`); } finally { subindo = false; }
   }
+  /** Tira da memória. O relógio sai junto: ele seguraria o vídeo inteiro até o fim dos 2 minutos. */
+  const largar = (k) => { clearTimeout(abertos.get(k)?.relogio); abertos.delete(k); };
   async function apagar(g) {
-    abertos.delete(g.id);
+    largar(g.id);
     db.rodar('UPDATE gravacoes SET chave=NULL WHERE id=?', g.id); // sem a chave, qualquer cópia vira lixo
     fs.rmSync(arqDe(g.id), { force: true });
     if (g.na_nuvem && r2) await r2.apagar(nuvemDe(g));
@@ -116,8 +118,8 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
   const memoria = () => [...abertos.values()].reduce((s, x) => s + x.bytes, 0);
   function abrir(g) {
     const a = abertos.get(g.id); if (a) return a.p;
-    const x = { bytes: 0 }; abertos.set(g.id, x); const sai = () => { if (abertos.get(g.id) === x) abertos.delete(g.id); };
-    x.p = decifrar(g).then((b) => { x.bytes = b.length; for (const [k, y] of abertos) { if (memoria() <= ABERTOS) break; if (y !== x && y.bytes) abertos.delete(k); } setTimeout(sai, 120000).unref(); return b; }, (e) => { sai(); throw e; }); return x.p;
+    const x = { bytes: 0 }; abertos.set(g.id, x); const sai = () => { if (abertos.get(g.id) === x) largar(g.id); };
+    x.p = decifrar(g).then((b) => { x.bytes = b.length; for (const [k, y] of abertos) { if (memoria() <= ABERTOS) break; if (y !== x && y.bytes) largar(k); } if (abertos.get(g.id) === x) x.relogio = setTimeout(sai, 120000).unref(); return b; }, (e) => { sai(); throw e; }); return x.p;
   }
   async function decifrar(g) { const local = arqDe(g.id); const b = fs.existsSync(local) ? fs.readFileSync(local) : g.na_nuvem && r2 ? await r2.baixar(nuvemDe(g)) : null; if (!b) throw new Error('Arquivo não encontrado'); return cofre.abrirArquivo(b, g.chave, g.id); }
   /** Encerra o gravador de uma execução anterior que caiu. Confere a pasta na linha de comando: o número pode já ser de outro programa. */
