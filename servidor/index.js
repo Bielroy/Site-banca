@@ -32,7 +32,7 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, opcClima, opcPesquisa, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlGemini, agoraIA, urlVoz, opcClima, opcPesquisa, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -42,11 +42,11 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), livre, registro, aviso: (m, area = 'nuvem') => { avisos[area] = m; } });
   const avisos = { copia: null, nuvem: null, disco: null }; // o último problema de cada área; null quando passou
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
-  const ia = criarIA({ db, env, url: urlIA, registro }), habitos = criarHabitos({ db, env, ia, registro });
+  const ia = criarIA({ db, env, url: urlIA, urlGemini, ...(agoraIA ? { agora: agoraIA } : {}), registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, pesquisa, habitos, env, registro });
   const voz = criarVoz({ db, env, base: urlVoz, registro });
-  const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, casa, cameras, copias, registro, livre });
+  const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
 
   const lerCorpo = (req, max) => new Promise((ok, no) => { let n = 0; const p = []; req.on('data', (d) => { n += d.length; if (n > max) { no(erro(413, 'Arquivo grande demais.')); req.destroy(); } else p.push(d); }); req.on('end', () => ok(Buffer.concat(p))); req.on('error', no); });

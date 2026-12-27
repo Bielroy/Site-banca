@@ -37,6 +37,8 @@ export const MIGRACOES = [
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS uso_ia_dia (dia TEXT NOT NULL, pessoa TEXT NOT NULL, agente TEXT NOT NULL, modelo TEXT NOT NULL, chamadas INTEGER NOT NULL DEFAULT 0, falhas INTEGER NOT NULL DEFAULT 0, estimada INTEGER NOT NULL DEFAULT 0, entrada INTEGER NOT NULL DEFAULT 0, saida INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (dia, pessoa, agente, modelo));`),
   // 4: tarefas que ficaram pela metade. "dados" vai cifrado; também não vai para a cópia de segurança.
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS tarefas (id TEXT PRIMARY KEY, pessoa TEXT NOT NULL REFERENCES pessoas(id), agente TEXT NOT NULL, criada INTEGER NOT NULL, usada INTEGER NOT NULL, vence INTEGER NOT NULL, dados TEXT NOT NULL); CREATE INDEX IF NOT EXISTS i_tar ON tarefas(pessoa, usada);`),
+  // 5: gasto e resultado de cada empresa de IA por mês, em nanodólares. Só números.
+  (db) => db.exec(`CREATE TABLE IF NOT EXISTS gasto_ia_mes (mes TEXT NOT NULL, provedor TEXT NOT NULL, chamadas INTEGER NOT NULL DEFAULT 0, respostas INTEGER NOT NULL DEFAULT 0, falhas INTEGER NOT NULL DEFAULT 0, nano INTEGER NOT NULL DEFAULT 0, incerto INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mes, provedor));`),
 ];
 
 /** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */
