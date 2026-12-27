@@ -9,6 +9,8 @@ import { criarCasa } from './casa.js';
 import { criarCameras } from './camera.js';
 import { criarIA } from './ia.js';
 import { criarConversas } from './conversas.js';
+import { criarTarefas } from './tarefas.js';
+import { criarClima } from './clima.js';
 import { criarAssistente } from './assistente.js';
 import { criarVoz } from './voz.js';
 import { criarR2 } from './r2.js';
@@ -27,7 +29,7 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, opcClima, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -39,7 +41,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
   const ia = criarIA({ db, env, url: urlIA, registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre, registro }), assistente = criarAssistente({ db, casa, conversas, ia, habitos, env, registro });
+  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, habitos, env, registro });
   const voz = criarVoz({ db, env, base: urlVoz, registro });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -63,6 +65,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
     'POST /api/conversa': [true, ({ s, c }) => assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' })],
+    'POST /api/tarefa/passo': [true, ({ s, c }) => ({ ok: c.fim ? tarefas.fim(s.pessoa.id, c.id) : tarefas.passo(s.pessoa.id, c.id, c.passo) })],
     'POST /api/cena/mostrar': [true, async ({ s, c }) => { const naTv = projecao.cena.guardar(s.hash, s.pessoa, c); try { const r = await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: 'mostrar', valor: 'cena' }] }); return { ...r, naTv: naTv() }; } finally { naTv(); } }],
     'POST /api/cena/passo': [true, ({ s, c }) => ({ naTv: projecao.cena.passo(s.hash, s.pessoa, c) })],
     'POST /api/cena/fechar': [true, async ({ s }) => { for (const aparelhoId of projecao.cena.fechar(s.hash, s.pessoa)) await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId, acao: 'tirar_da_tela' }] }); return { ok: true }; }],
@@ -173,7 +176,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (emManutencao) return; emManutencao = true;
     try {
       await Promise.all([
-        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('tarefas', () => tarefas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('costumes', () => habitos.faxina()),
         tarefa('copia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
         tarefa('faxina', () => cameras.faxina()),
         tarefa('analise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),

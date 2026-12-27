@@ -77,14 +77,10 @@ export function completar(frase, aps, mem = {}, agora = Date.now()) {
   const recente = mem.acao && agora - mem.em < CURTA, usado = () => aps.filter((a) => mem.alvo?.includes(a.id));
 
   if (/^(repete|repetir|o que (voce )?(disse|falou)|como e)$/.test(t)) return nada(mem.ultimaFala || 'Ainda não falei nada.');
-  if (/^(obrigad[oa]|valeu|brigad[oa])$/.test(t)) return nada('Por nada.');
-  if (/^(que horas sao|que horas|hora)$/.test(t)) return nada(`São ${new Date(agora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`);
-  if (/^(que dia e hoje|qual a data( de hoje)?)$/.test(t)) return nada(`Hoje é ${new Date(agora).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}.`);
   if (/^(o que|quais (aparelhos )?|tem (alguma coisa|algo)) ?(ta|esta|estao|tao)? ?(ligad[oa]s?)( agora| em casa)?$/.test(t)) {
     const on = aps.filter((a) => a.tipo !== 'camera' && a.tipo !== 'geladeira' && a.estado?.ligado);
     return nada(on.length ? `Ligados agora: ${on.map((a) => a.nome).join(', ')}.` : 'Está tudo desligado.');
   }
-  if (/^(ajuda|o que (voce )?(sabe|consegue|pode) fazer)$/.test(t)) return nada('Posso ligar e desligar, mudar volume e temperatura, mostrar coisas na TV e falar do consumo. Depois de um pedido, diga "mais um pouco", "e no quarto?" ou "desfaz".');
 
   if (recente && /^mais (frio|gelado)$/.test(t)) return temperatura(-1, aps, mem, agora);
   if (recente && /^mais quente$/.test(t)) return temperatura(1, aps, mem, agora);
