@@ -81,6 +81,8 @@ Com essas chaves, o texto do pedido (e o áudio, na transcrição) e o texto das
 
 Para a central ligar sozinha, veja [termux/LEIAME.md](../termux/LEIAME.md).
 
+Para abrir a central nos outros celulares, o passo 2 não serve (o app do Tailscale para Android não tem o `serve`). Veja [OUTROS-CELULARES.md](OUTROS-CELULARES.md).
+
 Se a TV Samsung pedir permissão toda vez: Configurações > Geral > Gerenciador de dispositivos externos > Gerenciador de conexão de dispositivos > Notificação de acesso > **Somente na primeira vez**.
 
 ## Receitas e explicações em bolinhas

@@ -5,7 +5,10 @@ pid="$pasta/dados/ligar.pid"; log="$pasta/dados/central.log"
 mkdir -p "$pasta/dados"
 if [ "$1" = "--vigiar" ]; then
   echo $$ > "$pid"; cd "$pasta" || exit 1
-  trap 'kill $filho 2>/dev/null; wait $filho 2>/dev/null; rm -f "$pid"; exit 0' TERM INT
+  # Acesso pelos outros celulares: só se o .env pedir (docs/OUTROS-CELULARES.md). Se ele cair, a central segue.
+  acesso() { trap 'kill $n 2>/dev/null; exit 0' TERM INT; while :; do node termux/acesso.js >> "$log" 2>&1 & n=$!; wait $n; sleep 60 & n=$!; wait $n; done; }
+  porta=; grep -q '^ACESSO_IP=[0-9]' .env 2>/dev/null && { acesso & porta=$!; }
+  trap 'kill $filho $porta 2>/dev/null; wait $filho 2>/dev/null; rm -f "$pid"; exit 0' TERM INT
   espera=5 # dobra a cada queda seguida, até 5 minutos; volta a 5 s se a central ficou de pé por 1 minuto
   while :; do
     [ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 1000000 ] && : > "$log"
