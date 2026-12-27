@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 const APPS = { youtube: '111299001912', netflix: '3201907018807', spotify: '3201606009684', prime: '3201910019365', disney: '3201901017640' };
 const TECLAS = { volume_mais: 'KEY_VOLUP', volume_menos: 'KEY_VOLDOWN', mudo: 'KEY_MUTE', tocar: 'KEY_PLAY', pausar: 'KEY_PAUSE', tirar_da_tela: 'KEY_EXIT', desligar: 'KEY_POWER', ligar: 'KEY_POWER' };
 const http = (ap) => `http://${ap.config.ip}:${ap.config.portaHttp || 8001}/api/v2/`;
+const ASSENTA = 8000, forca = new Map(); // aparelho -> última tecla de força: { ligar, em }
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function info(ap) {
@@ -47,17 +48,21 @@ export default {
     catch { return { ligado: false, semResposta: true }; } // desligada, a TV some da rede
   },
   async comandar(ap, acao, valor, salvar) {
-    let d = null; try { d = await info(ap); } catch { /* desligada */ }
-    const ligada = !!d && (!d.PowerState || d.PowerState === 'on');
+    const olhar = async () => { let d = null; try { d = await info(ap); } catch { /* desligada */ } return { d, ligada: !!d && (!d.PowerState || d.PowerState === 'on') }; };
+    let { d, ligada } = await olhar();
+    // A tecla de força alterna e a TV demora a mudar: outra tecla agora desfaria a anterior. Espera a TV chegar aonde ia, ou o prazo.
+    const u = forca.get(ap.id); if (u && (acao === 'ligar' || acao === 'desligar')) while (ligada !== u.ligar && Date.now() - u.em < ASSENTA) { await espera(300); ({ d, ligada } = await olhar()); }
+    const apertar = async () => { await teclas(ap, 'KEY_POWER', 1, salvar); forca.set(ap.id, { ligar: acao === 'ligar', em: Date.now() }); };
     if (d?.wifiMac && d.wifiMac !== ap.config.mac) { ap.config.mac = d.wifiMac; salvar({ mac: d.wifiMac }); }
     if (acao === 'ligar') {
       if (ligada) return;
-      if (d) return teclas(ap, 'KEY_POWER', 1, salvar);
+      if (d) return apertar();
       if (!ap.config.mac) throw new Error('Ligue a TV pelo controle uma vez para eu aprender o endereço dela.');
       return void await acordar(ap.config.mac);
     }
     if (acao === 'desligar' && !ligada) return d ? undefined : { naoEnviado: true }; // KEY_POWER alterna: sem conferir, "desligar" ligaria a TV
     if (!ligada) throw new Error(d ? 'A TV está desligada.' : 'A TV não respondeu. Ela pode estar desligada.');
+    if (acao === 'desligar') return apertar();
     if (acao === 'app') { const r = await fetch(`${http(ap)}applications/${APPS[valor]}`, { method: 'POST', signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error('A TV não abriu esse aplicativo.'); return; }
     return teclas(ap, TECLAS[acao], acao.startsWith('volume') ? valor : 1, salvar);
   },

@@ -62,6 +62,12 @@ test('TV: dois "desligar" juntos mandam uma tecla só', async (t) => {
   const m = await montar(); t.after(m.fim); const tv = { ligada: true, demora: 30 }, i = await tvFalsa(t, m, tv);
   const r = await Promise.all([comando(m, i, 'desligar'), comando(m, i, 'desligar')]); assert.deepEqual(tv.teclas, ['KEY_POWER']); assert.equal(tv.ligada, false); assert.ok(r.every((x) => x.status === 'confirmado'));
 });
+test('TV que demora a apagar: repetir "desligar" não liga de novo, e "ligar" em seguida vale', async (t) => {
+  const m = await montar(); t.after(m.fim); const tv = { ligada: true }, i = await tvFalsa(t, m, tv); let voltas = 0;
+  tv.depois = () => { voltas++; const vai = tv.ligada; tv.ligada = !vai; setTimeout(() => { tv.ligada = vai; }, 900); }; // recebe a tecla, mas só muda depois
+  assert.equal((await comando(m, i, 'desligar')).status, 'enviado', 'ainda aparece ligada'); assert.equal((await comando(m, i, 'desligar')).status, 'confirmado'); assert.equal(voltas, 1); assert.equal(tv.ligada, false);
+  await comando(m, i, 'ligar'); await comando(m, i, 'ligar'); await espera(300); assert.equal(voltas, 2); assert.equal(tv.ligada, true);
+});
 test('TV sem resposta: não diz que desligou o que não desligou', async (t) => {
   const m = await montar(); t.after(m.fim); const tv = { ligada: true, muda: () => true }, i = await tvFalsa(t, m, tv);
   let r = await comando(m, i, 'desligar'); assert.equal(r.status, 'enviado'); assert.match(r.texto, /TV: não respondeu.*Pode já estar desligada/); assert.ok(!/Mandei/.test(r.texto)); assert.deepEqual(tv.teclas, []);
