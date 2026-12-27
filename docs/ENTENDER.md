@@ -4,7 +4,7 @@ Tudo aqui funciona **sem chave de IA**. A ordem é esta:
 
 1. **Regras.** "Liga a TV", "vai chover hoje?". Certeiras e na hora.
 2. **Semelhança.** Se as regras não entendem, ela compara a sua frase com umas 7 mil frases de exemplo e pega a mais perto. É como um mapa: cada frase é um ponto, e as que querem dizer a mesma coisa ficam próximas. Aguenta gíria, sinônimo e letra trocada.
-3. **IA**, se você tiver ligado uma chave.
+3. **IA**, se você tiver ligado uma chave. Qual delas responde está em [IA.md](IA.md).
 
 ## "Você quis dizer?"
 

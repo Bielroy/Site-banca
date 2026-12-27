@@ -70,7 +70,8 @@ Custo estimado, gravando só movimento (uns 10% do tempo) e guardando 30 dias: m
 
 ## 7. IA e voz (opcional)
 
-- `ANTHROPIC_API_KEY`: entende frases difíceis. Estimativa de US$ 1 a 2 por mês com 40 pedidos por dia. Ponha um teto de gasto na conta.
+- `ANTHROPIC_API_KEY`: entende frases difíceis. Estimativa de US$ 1 a 2 por mês com 40 pedidos por dia. Ponha um teto de gasto na conta; a central também tem o dela (`TETO_HAIKU_USD`).
+- `GEMINI_API_KEY`: responde perguntas gerais pela cota grátis do Google. Vem desligado e tem regras de idade e de privacidade: leia [IA.md](IA.md) antes.
 - `OPENAI_API_KEY`: transcreve a fala. É o que deixa a voz confiável no iPhone, onde o reconhecimento do navegador falha. Sem ela, use o microfone do teclado.
 
 - `ELEVENLABS_API_KEY`: voz natural nas respostas. O plano grátis da ElevenLabs dá poucos minutos por mês; sem cota, o celular volta a falar com a voz dele.

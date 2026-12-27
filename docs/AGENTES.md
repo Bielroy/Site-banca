@@ -35,7 +35,7 @@ Não use para alerta de desastre: quem avisa é a Defesa Civil (199).
 
 Ponha `ANTHROPIC_API_KEY` no `.env` e ligue a central de novo. Para usar outro modelo só num agente, preencha por exemplo `MODELO_IA_TRADUTOR`; vazio usa o `MODELO_IA`. Todos dividem a mesma cota diária (`IA_PEDIDOS_POR_DIA`).
 
-Por enquanto só existe a conexão com a Anthropic. Para outro provedor, alguém precisa escrever e testar um item novo em `servidor/provedores.js`; aí o modelo vira `provedor:modelo`.
+O gasto do Claude tem um teto por mês, e perguntas gerais podem ir ao Gemini, que tem cota grátis e vem desligado. Leia [IA.md](IA.md): lá estão as chaves, o teto e o que vai para cada empresa.
 
 ## Um agente passa a vez para outro
 
