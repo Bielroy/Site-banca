@@ -23,8 +23,8 @@ export function custoMaximo(modelo, corpo) {
   const buscas = (corpo.tools || []).reduce((s, t) => s + (/^web_search/.test(t.type || '') ? n(t.max_uses) || 5 : 0), 0), entrada = Buffer.byteLength(JSON.stringify(corpo)) + 1000 + buscas * LEITURA, p = precoDe(modelo, entrada);
   return Math.ceil(p.entrada * entrada + p.saida * n(corpo.max_tokens) + BUSCA * buscas);
 }
-/** "2", "2.50" ou "2,50". Vazio ou estranho vale 2; zero desliga o Claude. */
-export function lerTeto(v) { const t = String(v ?? '').trim().replace(',', '.'), x = Number(t); return t && Number.isFinite(x) && x >= 0 ? x : 2; }
+/** "2", "2.50" ou "2,50". Vazio ou estranho vale 1; zero desliga o Claude. */
+export function lerTeto(v) { const t = String(v ?? '').trim().replace(',', '.'), x = Number(t); return t && Number.isFinite(x) && x >= 0 ? x : 1; }
 
 export function criarGasto({ db, env = process.env, agora = () => new Date() }) {
   const mes = () => diaLocal(agora()).slice(0, 7), teto = () => Math.floor(lerTeto(env.TETO_HAIKU_USD) * 1e9); let ultimo = null;

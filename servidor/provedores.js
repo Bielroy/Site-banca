@@ -8,7 +8,7 @@ export const criarProvedores = ({ env = process.env, url = 'https://api.anthropi
     ligado: () => !!env.ANTHROPIC_API_KEY,
     async pedir({ modelo, corpo, prazo }) {
       const r = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: modelo, ...corpo }), signal: AbortSignal.timeout(prazo) });
-      if (!r.ok) throw falhou(r, (await r.json().catch(() => null))?.error?.type);
+      if (!r.ok) { const x = (await r.json().catch(() => null))?.error, e = falhou(r, x?.type); if (r.status === 402 || x?.type === 'billing_error' || /credit balance/i.test(x?.message || '')) e.semSaldo = true; throw e; }
       return r.json();
     },
   },

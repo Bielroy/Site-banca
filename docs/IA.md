@@ -22,7 +22,7 @@ Com uma chave só, ela usa só essa.
 
 ## O teto do Claude
 
-`TETO_HAIKU_USD=2` quer dizer no máximo 2 dólares por mês. Zero desliga o Claude.
+`TETO_HAIKU_USD=1` quer dizer no máximo 1 dólar por mês. Zero desliga o Claude. Se a conta da Anthropic ficar sem saldo, a central espera uma hora antes de tentar de novo; até lá, a pergunta geral vai ao Gemini, se ele estiver ligado, e a casa segue nos comandos.
 
 - A conta usa os números que a Anthropic manda em cada resposta. Antes de cada chamada, a central separa o máximo que ela pode custar. Se não couber, não chama. Por isso ela pode parar um pouquinho antes do teto.
 - Se a resposta não chegar, o máximo continua contado, porque pode ter sido cobrado.
@@ -78,7 +78,7 @@ Os seus limites grátis aparecem em [aistudio.google.com/rate-limit](https://ais
 
    ```
    ANTHROPIC_API_KEY=
-   TETO_HAIKU_USD=2
+   TETO_HAIKU_USD=1
    GEMINI_API_KEY=
    GEMINI_LIGADO=sim
    ```

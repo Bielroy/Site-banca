@@ -21,7 +21,8 @@ export function recortar(turnos, letras = LETRAS_HISTORICO) {
 
 const PAPEL_GEMINI = ['dono', 'morador']; // nunca criança, visitante ou só ver
 export function criarIA({ db, env = process.env, url, urlGemini, agora = () => new Date(), registro = criarRegistro(), provedores = criarProvedores({ env, ...(url ? { url } : {}), ...(urlGemini ? { urlGemini } : {}) }) }) {
-  const gasto = criarGasto({ db, env, agora }), pausa = { ate: 0, n: 0 }; // pausa: o Gemini disse que a cota grátis acabou
+  const gasto = criarGasto({ db, env, agora }), pausa = { ate: 0, n: 0 }, semSaldo = { ate: 0 }; // semSaldo: a conta da Anthropic está sem crédito, tenta de novo em 1 hora
+  // pausa: o Gemini disse que a cota grátis acabou
   const andando = new Map(); // pessoa -> perguntas em andamento
   function temCota(pessoa) {
     const u = db.um("SELECT COALESCE(SUM(u.chamadas),0) total, COALESCE(SUM(CASE WHEN u.pessoa=? THEN u.chamadas END),0) meu, COALESCE(SUM(CASE WHEN p.papel IS NOT 'dono' THEN u.chamadas END),0) outros FROM uso_ia_dia u LEFT JOIN pessoas p ON p.id=u.pessoa WHERE u.dia=? AND (u.agente='jarvis' OR u.agente LIKE 'jarvis:%')", pessoa.id, diaLocal());
@@ -36,20 +37,20 @@ export function criarIA({ db, env = process.env, url, urlGemini, agora = () => n
     db.rodar('INSERT INTO uso_ia_dia (dia,pessoa,agente,modelo,chamadas,estimada) VALUES (?,?,?,?,1,?) ON CONFLICT(dia,pessoa,agente,modelo) DO UPDATE SET chamadas=chamadas+1,estimada=estimada+excluded.estimada', ...k, estimar(corpo));
     const t0 = Date.now(); let d; try {
       d = await provedores[provedor].pedir({ modelo, corpo, prazo }); registro.ok(area, Date.now() - t0);
-    } catch (e) { conta.falhou(!!e.recusada); registro.falha(area, e); soma(1, 0, 0); throw e; }
+    } catch (e) { conta.falhou(!!e.recusada); if (e.semSaldo) semSaldo.ate = Date.now() + 3600000; registro.falha(area, e); soma(1, 0, 0); throw e; }
     conta.certo(d?.usage); const u = d?.usage || {}, n = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0); soma(0, n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), n(u.output_tokens));
     return d;
   }
   /** Uma chamada ao Claude. "jarvis" e "jarvis:<agente>" gastam a mesma cota de conversa; a análise tem o limite dela. O teto do mês vale para todas. */
   async function chamar({ pessoa, agente = 'jarvis', modelo: pedido = modeloDe(null, env), prazo = 60000, ...corpo }) {
     const { provedor, modelo } = partirModelo(pedido), f = falta(pedido);
-    if (f === 'sem_provedor') throw erro(501, `Esta central ainda não sabe usar o provedor "${provedor}". Confira o modelo no arquivo .env.`); if (f === 'so_geral') throw erro(501, 'O Gemini só recebe pergunta geral. Em MODELO_IA, no arquivo .env, use um modelo Claude.'); if (f === 'sem_chave') throw erro(501, 'A IA ainda não está ligada.');
+    if (f === 'sem_provedor') throw erro(501, `Esta central ainda não sabe usar o provedor "${provedor}". Confira o modelo no arquivo .env.`); if (f === 'so_geral') throw erro(501, 'O Gemini só recebe pergunta geral. Em MODELO_IA, no arquivo .env, use um modelo Claude.'); if (f === 'sem_chave') throw erro(501, 'A IA ainda não está ligada.'); if (f === 'saldo') throw erro(429, 'A conta da IA está sem saldo. Os comandos simples continuam funcionando.', { motivo: 'saldo' });
     return sair({ provedor, modelo, rotulo: modelo, pessoa, agente, prazo, corpo });
   }
   /** null = pode usar. 'sem_chave', 'sem_provedor', 'so_geral' (puseram o Gemini como modelo de um agente) e 'teto' dizem o que falta. */
   function falta(pedido = modeloDe(null, env)) {
     const { provedor } = partirModelo(pedido); if (provedor === 'gemini') return 'so_geral'; if (!Object.hasOwn(provedores, provedor)) return 'sem_provedor';
-    return !provedores[provedor].ligado() ? 'sem_chave' : provedor === 'anthropic' && gasto.acabou() ? 'teto' : null;
+    return !provedores[provedor].ligado() ? 'sem_chave' : provedor === 'anthropic' && gasto.acabou() ? 'teto' : provedor === 'anthropic' && Date.now() < semSaldo.ate ? 'saldo' : null;
   }
 
   /** Por que o Gemini está fora para esta pessoa? null = pode. Os termos do Google proíbem serviço que menor de 18 possa usar: com um acesso de criança valendo, ele fica fora para todos. */

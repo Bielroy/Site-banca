@@ -100,3 +100,9 @@ test('diagnóstico só do dono, com números e sem texto de conversa nem chave',
   let ok = true; const m = await casa(t, { gemini: () => (ok ? gTexto('resposta-reservada') : gErro(400, 'invalid_request')) }); await m.diz(GERAL); ok = false; await m.diz('quantos planetas existem'); const v = await m.ver(); assert.deepEqual(v.provedores, { gemini: { chamadas: 2, respostas: 1, falhas: 1 }, anthropic: { chamadas: 1, respostas: 1, falhas: 0 } }); assert.equal(v.ultimo.provedor, 'anthropic'); assert.ok(v.gasto > 0 && v.falta < 2 && v.teto === 2);
   const tudo = JSON.stringify([(await m.dono.get('/api/diagnostico')).d, linhas, m.c.db.todos('SELECT * FROM gasto_ia_mes'), m.c.db.todos('SELECT * FROM uso_ia_dia')]); assert.ok(!/fotoss|planetas|reservada|particular|chave-/.test(tudo), tudo); assert.match(linhas.join(), /"area":"gemini","codigo":"http_400_invalid_request"/); assert.equal((await (await m.gente('morador')).get('/api/diagnostico')).st, 403);
 });
+test('conta do Claude sem saldo: a pergunta geral, simples ou difícil, vai ao Gemini, e o Claude descansa', async (t) => {
+  const m = await casa(t, { claude: () => ({ http: 400, type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }) });
+  assert.equal((await m.diz(DIFICIL)).texto, 'do gemini'); assert.deepEqual([m.C.length, m.G.length], [1, 1]);
+  assert.equal((await m.diz('compara o jazz com o blues')).texto, 'do gemini'); assert.equal(m.C.length, 1, 'não insiste em quem está sem saldo');
+  const r = await m.diz(CASA); assert.equal(m.G.length, 2, 'o que é da casa não sai para o Gemini'); assert.equal(m.C.length, 1); assert.ok(r.texto.length > 5);
+});
