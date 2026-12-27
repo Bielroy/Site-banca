@@ -138,7 +138,7 @@ async function telaCamera() {
 }
 async function gravacoes() {
   const l = await api('GET', `/api/camera/gravacoes?id=${camAtual}&dia=${$('#dia').value}`); dados.grav = l;
-  $('#lgrav').innerHTML = l.length ? `<div class="cartao"><ul class="lista">${l.map((g) => `<li><div><b>${new Date(g.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><br><span class="fraca mini">${g.movimento > 20 ? 'bastante movimento' : g.movimento ? 'pouco movimento' : 'sem movimento'}${g.na_nuvem ? ', na nuvem' : ''}</span></div><button class="op" data-a="ver" data-v="${g.id}">Ver</button></li>`).join('')}</ul></div>` : '<p class="fraca">Nada gravado nesse dia.</p>';
+  $('#lgrav').innerHTML = l.length ? `<div class="cartao"><ul class="lista">${l.map((g) => `<li><div><b>${new Date(g.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><br><span class="fraca mini">${g.movimento > 20 ? 'bastante movimento' : g.movimento ? 'pouco movimento' : g.movimento === null ? 'não deu para analisar o movimento' : 'sem movimento'}${g.na_nuvem ? ', na nuvem' : ''}</span></div><button class="op" data-a="ver" data-v="${g.id}">Ver</button></li>`).join('')}</ul></div>` : '<p class="fraca">Nada gravado nesse dia.</p>';
 }
 const ROT = { ligar: 'Ligar', desligar: 'Desligar', temperatura: 'Temperatura', modo: 'Modo', vento: 'Vento', sem_vento: 'Sem vento', mostrar: 'Mostrar na TV', tirar_da_tela: 'Tirar da tela', volume_mais: 'Aumentar volume', volume_menos: 'Abaixar volume', mudo: 'Mudo', tocar: 'Tocar', pausar: 'Pausar', app: 'Abrir app', gravar: 'Gravar', pausar_gravacao: 'Pausar gravação' };
 const nomeAp = (i) => E.aparelhos.find((a) => a.id === i)?.nome || 'aparelho';

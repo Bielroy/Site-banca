@@ -48,3 +48,10 @@ test('vigia do Termux: espera cada vez mais, até 5 minutos', { skip: process.pl
   const le = () => { try { return fs.readFileSync(path.join(d, 'esperas'), 'utf8').trim().split('\n').map(Number); } catch { return []; } };
   assert.ok(await ate(() => le().length >= 9)); assert.deepEqual(le(), [5, 10, 20, 40, 80, 160, 300, 300, 300]); p.kill('SIGTERM'); await saiu; assert.equal(fs.existsSync(path.join(d, 'dados', 'ligar.pid')), false, 'parar funciona no meio da espera');
 });
+test('vigia do Termux: "parar" só volta quando a central terminou de sair', { skip: process.platform !== 'linux' && process.platform !== 'android' ? 'só no Linux/Termux' : false }, async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-')), bin = path.join(d, 'bin'), sh = path.join(d, 'termux', 'ligar.sh'); for (const x of ['bin', 'termux']) fs.mkdirSync(path.join(d, x)); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'termux', 'ligar.sh'), sh);
+  fs.writeFileSync(path.join(bin, 'node'), `#!/bin/bash\ntrap 'sleep 1.5; echo ok > "${d}/saiu"; exit 0' TERM\necho ok > "${d}/ligou"\nwhile :; do sleep 0.05; done\n`, { mode: 0o755 });
+  const p = spawn('bash', [sh, '--vigiar'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdio: 'ignore' }); t.after(() => p.kill('SIGKILL')); assert.ok(await ate(() => fs.existsSync(path.join(d, 'ligou'))));
+  let dito = ''; const q = spawn('bash', [sh, 'parar'], { stdio: ['ignore', 'pipe', 'ignore'] }); q.stdout.on('data', (x) => { dito += x; }); assert.equal(await new Promise((r) => q.on('close', r)), 0); assert.ok(fs.existsSync(path.join(d, 'saiu')), 'esperou'); assert.match(dito, /Central parada/);
+});

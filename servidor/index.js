@@ -75,7 +75,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/habitos/esquecer': [true, ({ s }) => { exige(s, 'ajustes'); habitos.esquecer(); reg(s, 'apagou os costumes aprendidos'); return { ok: true }; }],
     'POST /api/rotinas/usar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r) throw erro(404, 'Rotina não encontrada.'); return casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'rotina', itens: r.acoes }); }],
     'POST /api/rotinas/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r || (s.pessoa.papel !== 'dono' && r.pessoa !== s.pessoa.id)) throw erro(403, 'Só quem criou ou o dono apaga.'); db.rodar('DELETE FROM rotinas WHERE id=?', r.id); habitos.mudou(); reg(s, `apagou rotina ${r.nome}`); return { ok: true }; }],
-    'POST /api/aparelhos': [true, async ({ s, c }) => { exige(s, 'cadastrar'); const a = casa.salvarAparelho(c, c.id || null); reg(s, `${c.id ? 'editou' : 'cadastrou'} ${a.nome}`); if (a.tipo === 'camera') { cameras.parar(a.id); if (db.ajuste(`camera_ligada:${a.id}`, true)) setTimeout(() => tarefa('camera', () => { const x = casa.aparelho(a.id); if (x) cameras.iniciar(x); }), 800); } await casa.lerEstado(a); return { id: a.id, erro: casa.estados.get(a.id)?.erro || null }; }],
+    'POST /api/aparelhos': [true, async ({ s, c }) => { exige(s, 'cadastrar'); const a = casa.salvarAparelho(c, c.id || null); reg(s, `${c.id ? 'editou' : 'cadastrou'} ${a.nome}`); if (a.tipo === 'camera') { cameras.parar(a.id); const ligada = () => db.ajuste(`camera_ligada:${a.id}`, true); if (ligada()) setTimeout(() => tarefa('camera', () => { const x = casa.aparelho(a.id); if (x && ligada()) cameras.iniciar(x); /* pode ter sido pausada nesse meio-tempo */ }), 800); } await casa.lerEstado(a); return { id: a.id, erro: casa.estados.get(a.id)?.erro || null }; }],
     'POST /api/aparelhos/apagar': [true, ({ s, c }) => { exige(s, 'cadastrar'); reg(s, `removeu ${casa.removerAparelho(c.id).nome}`); return { ok: true }; }],
     'GET /api/pessoas': [true, ({ s }) => { if (!pode(s.pessoa, 'convidar')) exige(s, 'convidar'); return contas.listar(); }],
     'POST /api/pessoas/convidar': [true, ({ s, c }) => { exige(s, 'convidar'); const k = contas.convidar({ papel: c.papel, dias: c.dias, camera: !!c.camera, por: s.pessoa.id }); reg(s, `convidou ${PAPEIS[c.papel]}`); return { link: `${origem}/#convite=${k}` }; }],
@@ -186,7 +186,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
       relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relogio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000));
       return servidor.address().port;
     },
-    async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
+    async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); const cam = cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await cam; await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
     conviteDeDono(pessoaId = null) { return `${origem}/#convite=${contas.convidar({ papel: 'dono', pessoa: pessoaId })}`; },
   };
 }

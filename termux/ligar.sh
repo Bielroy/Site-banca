@@ -16,9 +16,11 @@ if [ "$1" = "--vigiar" ]; then
   done
 fi
 vivo() { p="$(cat "$pid" 2>/dev/null)"; [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "ligar.sh --vigiar"; }
+# Pede para parar e espera: ela guarda a gravação em andamento antes de sair (até uns 6 segundos).
+encerrar() { vivo || return 1; kill "$p"; for _ in $(seq 1 20); do vivo || return 0; sleep 1; done; echo "A central está demorando para parar. Tente de novo daqui a pouco."; exit 1; }
 case "$1" in
-  parar) vivo && kill "$p" && echo "Central parada."; exit 0 ;;
-  reiniciar) if vivo; then kill "$p"; for _ in 1 2 3 4 5 6 7 8 9 10; do vivo || break; sleep 1; done; fi ;;
+  parar) encerrar && echo "Central parada."; exit 0 ;;
+  reiniciar) encerrar ;;
 esac
 vivo && exit 0
 command -v termux-wake-lock >/dev/null && termux-wake-lock

@@ -41,6 +41,7 @@ export function criarR2(env) {
   return {
     enviar: (nome, corpo) => pedir('PUT', nome, corpo),
     baixar: async (nome) => Buffer.from(await (await pedir('GET', nome)).arrayBuffer()),
+    existe: (nome) => pedir('HEAD', nome).then(() => true, (e) => { if (e.code === 'http_404') return false; throw e; }),
     apagar: (nome) => pedir('DELETE', nome),
   };
 }
