@@ -5,7 +5,7 @@ import { DIAS_MINIMOS } from '/comum/aprender.js';
 import { criarEscuta, temEscuta, sinal } from '/escuta.js';
 import { criarRosto } from '/rosto.js';
 import { pontos, arco, colunas } from '/pontos.js';
-import { validarCena, comandoCena } from '/comum/cenas.js';
+import { validarCena, comandoCena, formaDaFala } from '/comum/cenas.js';
 
 const $ = (s, e = document) => e.querySelector(s), tela = $('#tela'), folha = $('#folha'), fala = $('#fala'), doca = $('#doca');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -156,7 +156,7 @@ function costumes(h) {
 async function telaAjustes() {
   const p = E.eu.pode, [a, pes, conv] = await Promise.all([p.ajustes ? api('GET', '/api/ajustes') : null, p.convidar ? api('GET', '/api/pessoas') : null, p.convidar ? api('GET', '/api/pessoas/convites') : null]); dados.aj = a;
   tela.innerHTML = `<h1>${p.ajustes ? 'Ajustes' : 'Seu acesso'}</h1><p class="fraca">${esc(E.eu.nome)}, ${esc(E.eu.papelNome)}</p>`
-    + `<h2>Aparência</h2><div class="fila">${[['', 'Automática'], ['claro', 'Clara'], ['escuro', 'Escura']].map(([k, n]) => `<button class="op" data-a="tema" data-v="${k}" aria-pressed="${guarda.ler() === k}">${n}</button>`).join('')}</div>`
+    + `<h2>Aparência</h2><div class="fila">${[['', 'Automática'], ['claro', 'Clara'], ['escuro', 'Escura']].map(([k, n]) => `<button class="op" data-a="tema" data-v="${k}" aria-pressed="${guarda.ler() === k}">${n}</button>`).join('')}</div><button class="op" style="margin-top:8px" data-a="galeria">Ver os objetos que ${esc(E.nome)} monta</button>`
     + (a?.aviso ? `<div class="cartao"><p class="erro" style="margin:0" role="status">${esc(a.aviso)}</p></div>` : '')
     + ajustesDeVoz()
     + (pes ? `<h2>Pessoas</h2><div class="cartao" style="margin-top:0"><ul class="lista">${pes.map((x) => `<li><div><b>${esc(x.nome)}</b><br><span class="fraca mini">${esc(PAPEIS[x.papel])}${x.camera ? ', vê a câmera' : ''}${x.vence ? (x.vencida ? ', vencido' : `, até ${new Date(x.vence).toLocaleDateString('pt-BR')}`) : ''}</span></div>${x.id === E.eu.id ? '' : `<button class="op" data-a="delpes" data-v="${x.id}" data-n="${esc(x.nome)}">Remover</button>`}</li>`).join('')}</ul><button class="bt cheio" data-a="convidar" style="margin-top:8px">Convidar alguém</button>${conv.length ? `<p class="fraca mini">${conv.length > 1 ? `${conv.length} convites abertos` : '1 convite aberto'}, ainda sem usar.</p><button class="bt perigo cheio" data-a="delconv">Cancelar convites abertos</button>` : ''}</div>` : '')
@@ -296,10 +296,10 @@ function vestirRosto(r) {
   clearTimeout(despe); rosto.humor(r.humor || 'neutro'); rosto.agente(r.agente && r.agente.id !== 'casa' ? r.agente : null);
   despe = setTimeout(() => { rosto.humor('neutro'); despe = setTimeout(() => rosto.agente(null), 12000); }, Math.max(6000, String(r.texto || '').length * 75));
 }
-/** Num comando comum, o rosto monta o aparelho por uns segundos. */
-function espiar(r) {
-  if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma;
-  if (!f) return; clearTimeout(volta); rosto.formar(f); volta = setTimeout(() => { if (!cena) rosto.formar(null); }, 4500);
+/** Numa resposta comum, o rosto monta por uns segundos o aparelho, ou o assunto da conversa. */
+function espiar(r, frase = '') {
+  if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma || (r.resultados || r.pendencia || r.opcoes?.length || !['neutro', 'feliz'].includes(r.humor || 'neutro') ? '' : formaDaFala(frase) || formaDaFala(String(r.texto || '').slice(0, 160)));
+  if (!f) return; clearTimeout(volta); rosto.formar(f); volta = setTimeout(() => { if (!cena) rosto.formar(null); }, 6500);
 }
 // ------------------------------------------------------------------ voz
 const falavel = (t) => String(t).replace(/°C?/g, ' graus').replace(/kWh/g, 'quilowatt-hora').replace(/: /g, ', ').replace(/WindFree/g, 'uind fri');
@@ -327,7 +327,7 @@ async function falarAlto(texto, { seguir = false, pendente = false, fim = null }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 async function dizer(t, ouvida = false) {
   t = t.trim(); if (!t) return; $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT);
-  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
+  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
 }
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
 let escuta = null;
@@ -363,6 +363,7 @@ const A = {
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
   comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
   cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenatv: (d) => void cenaNaTv(d.v), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
+  galeria: async () => { abrirFolha('Objetos de bolinhas', '<div id="galeria"><p class="fraca">Abrindo...</p></div>'); const { abrirGaleria } = await import('/galeria.js'); await abrirGaleria($('#galeria')); },
   voztestar: () => { liberarSom(); falarAlto(`Oi, ${E.eu.nome}. É assim que eu vou falar com você.`); },
   tema: (d) => { const v = d.v ?? (escuro() ? 'claro' : 'escuro'); guarda.por(v); porTema(v); rosto.acorda(); mostrar(); },
   ouvido: () => { if (escuta?.ligada) { escuta.parar(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta. O melhor é deixar um computador ou tablet na sala.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },

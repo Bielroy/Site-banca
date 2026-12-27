@@ -6,7 +6,7 @@ import { serve, frasesDe } from './comum/palpite.js';
 import { conta } from './comum/conta.js';
 import { falar, depoisDoNome, escolher, rotinaDaFrase } from './comum/entender.js';
 import { interpretar, lembrar, sugerir } from './comum/contexto.js';
-import { acharCena, pedeCena, SEI_DE_COR } from './comum/cenas.js';
+import { acharCena, pedeCena, SEI_DE_COR, SEI_EXPLICAR } from './comum/cenas.js';
 import { social, semSaudacao, exemplos } from './comum/social.js';
 import { agente, cara, chamado, porAssunto, soTraduz, faltaIA } from './comum/escolha.js';
 import { perguntaTempo } from './comum/clima.js';
@@ -57,7 +57,7 @@ function responderA(frase) {
     const n = conta(frase); if (n) return { texto: n.texto };
     if (soTraduz(frase)) return { texto: faltaIA(agente('tradutor')), ag: 'tradutor', humor: 'atento' };
   }
-  const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena, ag: 'cozinha' }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
+  const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena, ag: SEI_EXPLICAR.includes(cena.titulo.toLowerCase()) ? 'casa' : 'cozinha' }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
   if (e.tipo === 'comando') { if (e.itens.length === 1) { S.ctx.ultimo = e.itens[0].aparelhoId; S.ctx.ultimaAcao = e.itens[0].acao; } const r = pedir(e.itens, 'voz', e.emGrupo), feitos = e.itens.filter((i) => r.resultados.some((x) => x.aparelhoId === i.aparelhoId && x.status === 'confirmado')); if (feitos.length) { lembrar(S.mem, feitos, aps); r.sugestoes = sugerir(S.mem, listar()); } S.mem.ultimaFala = r.texto; return r; }
   if (e.tipo === 'rotina') return pedir(S.rotinas.find((r) => r.id === e.id).acoes, 'rotina');
   if (e.tipo === 'agendar') return e.emGrupo ? { texto: `Agendar ${e.itens.length} aparelhos de uma vez pede confirmação na versão instalada.` } : { texto: `Combinado: daqui a ${e.minutos} minutos. (Na demonstração isso não acontece de verdade.)` };
@@ -67,7 +67,7 @@ function responderA(frase) {
   if (e.sobre === 'habitos') { if (!pode(S.eu, 'habitos')) return { texto: 'Seu acesso não mostra os costumes da casa.' }; const h = hab(), x = [...h.avisos, ...h.sugestoes].slice(0, 2); return { texto: x.map((y) => y.texto).join(' ') || 'Nada novo para sugerir agora.', abrir: 'rotinas' }; }
   if (e.sobre === 'camera') return pode(S.eu, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
   if (e.sobre === 'estado') return { texto: e.ids.map((i) => { const a = ap(i), s = a.estado; return `${a.nome}: ${a.tipo === 'geladeira' ? `porta ${s.porta}, ${s.temperatura} graus` : a.tipo === 'camera' ? (s.gravando ? 'gravando' : 'pausada') : s.ligado ? 'ligado' : 'desligado'}.`; }).join(' ') };
-  if (pedeCena(frase)) return { texto: `Na demonstração eu sei: ${SEI_DE_COR.join(', ')}. Outras receitas pedem a IA ligada.` };
+  if (pedeCena(frase)) return { texto: `Na demonstração eu sei estas receitas: ${SEI_DE_COR.join(', ')}. E explico: ${SEI_EXPLICAR.join(', ')}. O resto pede a IA ligada.` };
   const a = agente(porAssunto(frase) || 'casa'); if (a.exigeIA) return { texto: faltaIA(a), ag: a.id, humor: 'atento', sugestoes: a.exemplos };
   const p = adivinhar(frase, { serve: (id) => serve(id, aps, S.eu) }), x = p.nivel !== 'nada' && INTENCOES[p.id]; if (x?.respostas && p.nota >= 0.6) return { texto: x.respostas[Math.floor(Math.random() * x.respostas.length)], humor: x.humor }; if (x?.naoFaz && p.nota >= 0.55) return { texto: x.naoFaz, humor: 'atento' };
   const op = x?.diz ? frasesDe(p.id, frase, aps) : []; if (op.length) { S.ctx.opcoes = op; S.ctx.pendente = op.length === 1 ? op[0] : null; return { texto: op.length > 1 ? 'Você quis dizer alguma destas?' : `Você quis dizer "${op[0]}"?`, opcoes: op }; }

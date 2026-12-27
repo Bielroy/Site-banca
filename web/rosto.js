@@ -2,7 +2,7 @@
 // Numa cena, parte das bolinhas vira um rosto pequeno no canto e o resto monta objetos (formas.js).
 // Estados: calmo, ouvindo, pensando (o rosto se desfaz em esfera) e falando (a boca segue as letras do texto).
 // Por cima do estado vai o humor (olhos, testa, boca, cabeça) e o agente da vez (cor de destaque e um objeto pequeno ao lado).
-import { forma as montarForma, miudo, DE_CIMA } from '/formas.js';
+import { forma as montarForma, miudo, poses, carregar, falta } from '/formas.js';
 const g = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const OLHO = { x: 0.275, y: 0.13 }, LABIO = -0.47;
@@ -64,19 +64,14 @@ const passa = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * 
 
 export function criarRosto(tela, { aoMudar = () => {} } = {}) {
   const c = tela.getContext('2d'), quieto = matchMedia('(prefers-reduced-motion:reduce)'); let pontos = null, linhas = 0, L = 0, H = 0, cor = ['#fff', '#f50'], claro = false, quadro = 0, antes = 0, visivel = true;
-  let modo = 'calmo', texto = '', ini = 0, fimFala = 0, nivelMic = 0; const v = { rosto: 1, abre: 0, larg: 0.6, bico: 0, queixo: 0, som: 0, atento: 0, giro: 0, pisca: 0, cena: 0, tomba: 0.16, ox: 0, oy: 0, vira: 0, ergue: 0, lado: 0, ...HUMOR.neutro }; let emCena = false, atual = null, tomba = 0.16, mudou = -1e9, progresso = null;
+  let modo = 'calmo', texto = '', ini = 0, fimFala = 0, nivelMic = 0; const v = { rosto: 1, abre: 0, larg: 0.6, bico: 0, queixo: 0, som: 0, atento: 0, giro: 0, pisca: 0, cena: 0, tomba: 0.16, ox: 0, oy: 0, vira: 0, ergue: 0, lado: 0, ...HUMOR.neutro }; let emCena = false, atual = null, tomba = 0.16, mudou = -1e9, progresso = null, troca = 0, pedido = 0;
   let humor = 'neutro', piscaEm = 2000, piscou = -1e9, olharEm = 1500, voltaEm = 0, alvoOlho = [0, 0], dedo = -1e9, luzTema = [255, 80, 0], luzAgora = null, agente = null, coisa = null, coisaNome = '', refaz = true;
   const ir = (k, alvo, vel, dt) => { v[k] += (alvo - v[k]) * (1 - Math.exp(-vel * dt)); };
   const muda = (m) => { if (m !== modo) { modo = m; aoMudar(m); } acorda(); };
   function medir() { const r = tela.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); if (!r.width) return false; if (L !== r.width || H !== r.height || tela.width !== Math.round(r.width * d)) { L = r.width; H = r.height; tela.width = Math.round(L * d); tela.height = Math.round(H * d); c.setTransform(d, 0, 0, d, 0, 0); const n = Math.min(L, H) > 420 ? 58 : 44; if (n !== linhas) { pontos = montar(linhas = n); separar(); } } const s = getComputedStyle(tela); const era = claro; cor[0] = s.getPropertyValue('--ponto').trim() || '#fff'; claro = s.colorScheme === 'light'; luzTema = lerCor(s.getPropertyValue('--luz')) || [255, 80, 0]; if (era !== claro) luzAgora = null; return true; }
   /** Uma em cada três continua sendo rosto; as outras formam o objeto. */
   function separar() { let k = 0; for (const p of pontos) { p.d = Math.random(); p.u = Math.random() * 2 - 1; p.i = Math.random() < 0.34 ? -1 : k++; p.A = p.B = null; } vestir(); }
-  function vestir() { for (const p of pontos || []) if (p.i >= 0) { p.A = p.agora || null; p.B = atual?.[p.i] || null; } }
-  /** Onde a bolinha do objeto está agora, antes de girar. */
-  function alvoDe(p, s) {
-    const b = p.B; if (!b) { const a = p.f + s * 0.05, r = 1.15 + 0.35 * p.d; return [Math.sin(a) * r, p.u, Math.cos(a) * r]; }
-    let [x, y, z] = b; if (b[7] === 1) { const a = s * (1.6 + 0.7 * p.d), c = Math.cos(a), d = Math.sin(a); [x, z] = [x * c + z * d, z * c - x * d]; y += 0.02 * Math.sin(s * 5 + p.f); } else if (b[7] === 2) y += ((s * 0.45 + p.d) % 1) * 0.42; else if (b[7] === 3) y -= ((s * 0.8 + p.d) % 1) * 0.4; return [x, y, z];
-  }
+  function vestir() { for (const p of pontos || []) if (p.i >= 0) { p.A = p.agora ? p.agora.slice() : null; p.B = atual?.[p.i] || null; } }
   /** Humor, olhar, piscada e agente andam um pouco a cada quadro. Com movimento reduzido, chegam de uma vez. */
   function viver(t, dt, parado) {
     const H0 = HUMOR[humor]; for (const k of CARA) if (parado) v[k] = H0[k]; else ir(k, H0[k], k === 'rolo' || k === 'cede' ? 4 : 7, dt);
@@ -103,15 +98,24 @@ export function criarRosto(tela, { aoMudar = () => {} } = {}) {
     const MC = giro3(ry, rx, rz), MT = giro3(v.giro + balanco * 0.3, 0, rz * 0.12 * m + rz * (1 - m)); // a cabeça vira; o pescoço quase não
     c.clearRect(0, 0, L, H);
     const peq = 1 - 0.7 * w, cantoX = Math.max(58, L * 0.17), cantoY = 74, encolhe = Math.max(peq, 1 - w * 0.55);
-    const R2 = Math.min(L, H) * 0.34, gy = parado ? 0.35 : 0.5 * Math.sin(s * 0.55), oc = Math.cos(gy), os = Math.sin(gy), tc = Math.cos(v.tomba), ts = Math.sin(v.tomba), loteQ = Array.from({ length: N }, () => []), corre = parado ? 9 : (t - mudou) / 1000;
+    const R2 = Math.min(L, H) * 0.34, gy = parado ? 0.35 : 0.5 * Math.sin(s * 0.55), oc = Math.cos(gy), os = Math.sin(gy), tc = Math.cos(v.tomba), ts = Math.sin(v.tomba), loteQ = Array.from({ length: N }, () => []), corre = parado ? 9 : (t - mudou) / 1000, S = parado ? 3 : s, pecas = v.cena > 0 && atual ? poses(atual, parado ? atual.foto : Math.max(0, corre - 1.1)) : null, meioX = L / 2, meioY = H * 0.53; // as peças esperam o objeto se formar
     // contorno da boca de agora: meia largura, abertura e altura dos cantos
     const wb = (0.11 + 0.15 * v.larg - 0.03 * v.bico) * (1 + 0.22 * Math.max(0, v.sor)), op = 0.115 * v.abre, fresta = 0.007 + 0.022 * Math.max(0, v.sor - 0.35) * (1 - v.abre), sobeLabio = fresta * 0.4 + op * (0.55 + 0.75 * v.bico), desceLabio = fresta * 1.6 + op, desce = 0.075 * v.queixo, canto = (u) => v.sor * (1 - 0.85 * Math.max(v.bico, v.abre)) * 0.085 * (u * u - 0.35) + v.torto * 0.024 * u, vivo = m > 0.98;
     for (const p of pontos) {
       let naCena = 0, ox = 0, oy = 0, ok = 0, obr = 0;
       if (v.cena > 0 && p.i >= 0) {
-        naCena = passa(v.cena * 1.6 - p.d * 0.6); const e = passa(corre * 1.15 - p.d * 0.55), B = alvoDe(p, s), P = p.A && e < 1 ? p.A.map((a, i) => a + (B[i] - a) * e + (i === 1 ? 0.22 : 0.16) * Math.sin(Math.PI * e) * Math.sin(p.f + i * 2.1)) : B; p.agora = P;
-        const x1 = P[0] * oc + P[2] * os, z1 = -P[0] * os + P[2] * oc, y1 = P[1] * tc - z1 * ts, z2 = P[1] * ts + z1 * tc; ok = 3.6 / (3.6 - z2); ox = L / 2 + x1 * R2 * ok; oy = H * 0.53 - y1 * R2 * ok;
-        if (!p.B) obr = p.d < 0.12 ? 0.16 : 0; else { const b = p.B, a1 = b[3] * oc + b[5] * os, a3 = -b[3] * os + b[5] * oc, b1 = b[4] * tc - a3 * ts, b3 = b[4] * ts + a3 * tc, livre = b[7] > 0; if (livre || b3 > -0.02) { const lz = Math.min(1, Math.max(0, a1 * -0.5 + b1 * 0.52 + b3 * 0.69)); obr = livre ? 0.6 : claro ? 0.22 + 0.72 * (1 - lz) : 0.16 + 0.84 * lz ** 1.5; if (b[7] === 2 || b[7] === 3) obr *= Math.sin(Math.PI * ((s * (b[7] === 2 ? 0.45 : 0.8) + p.d) % 1)); } }
+        naCena = passa(v.cena * 1.6 - p.d * 0.6); const e = passa(corre * 1.15 - p.d * 0.55), b = p.B, P = p.agora ||= [0, 0, 0]; let x, y, z, nx = 0, ny = 0, nz = 0, a = 1, livre = false;
+        if (!b) { const g = p.f + S * 0.05, r = 1.15 + 0.35 * p.d; x = Math.sin(g) * r; y = p.u; z = Math.cos(g) * r; } else {
+          x = b[0]; y = b[1]; z = b[2]; nx = b[3]; ny = b[4]; nz = b[5]; const j = b[7], M = pecas[b[8]]; livre = j > 0;
+          if (j === 1) { const g = S * (1.6 + 0.7 * p.d), c1 = Math.cos(g), s1 = Math.sin(g), X = x; x = X * c1 + z * s1; z = z * c1 - X * s1; y += 0.02 * Math.sin(S * 5 + p.f); } else if (j === 2) { const u = (S * 0.45 + p.d) % 1; y += u * 0.42; a = Math.sin(Math.PI * u); } else if (j === 3) { const u = (S * 0.8 + p.d) % 1; y -= u * 0.4; a = Math.sin(Math.PI * u); }
+          if (M) { if (M.v) { const u = (S * M.r + p.d) % 1; x += M.v[0] * u; y += M.v[1] * u - M.g * u * u; z += M.v[2] * u; a *= Math.sin(Math.PI * u); } else { const X = x, Y = y, A = nx, B = ny; x = M[0] * X + M[1] * Y + M[2] * z + M[18]; y = M[3] * X + M[4] * Y + M[5] * z + M[19]; z = M[6] * X + M[7] * Y + M[8] * z + M[20]; nx = M[9] * A + M[10] * B + M[11] * nz; ny = M[12] * A + M[13] * B + M[14] * nz; nz = M[15] * A + M[16] * B + M[17] * nz; a *= M[21]; } }
+        }
+        if (p.A && e < 1) { // de um objeto para o outro: espiral, estouro ou tudo junto no meio antes de abrir
+          const E = Math.sin(Math.PI * e), A = p.A; x = A[0] + (x - A[0]) * e; y = A[1] + (y - A[1]) * e; z = A[2] + (z - A[2]) * e;
+          if (troca === 0) { const g = E * (1.3 + 1.5 * p.d), c1 = Math.cos(g), s1 = Math.sin(g), X = x; x = X * c1 + z * s1; z = z * c1 - X * s1; y += E * 0.35 * p.u; } else { const k = troca === 1 ? 1 + E * (0.25 + 0.75 * p.d) : 1 - 0.8 * E; x = x * k + 0.12 * E * Math.sin(p.f); y = y * k + 0.12 * E * p.u; z = z * k + 0.12 * E * Math.cos(p.f); }
+        }
+        P[0] = x; P[1] = y; P[2] = z; const x1 = x * oc + z * os, z1 = z * oc - x * os, z2 = y * ts + z1 * tc; ok = 3.6 / (3.6 - z2); ox = meioX + x1 * R2 * ok; oy = meioY - (y * tc - z1 * ts) * R2 * ok;
+        if (!b) obr = p.d < 0.12 ? 0.16 : 0; else { const a1 = nx * oc + nz * os, a3 = nz * oc - nx * os, b3 = ny * ts + a3 * tc; if (livre) obr = 0.6 * a; else if (b3 > -0.02) { const lz = Math.min(1, Math.max(0, a1 * -0.5 + (ny * tc - a3 * ts) * 0.52 + b3 * 0.69)); obr = (claro ? 0.22 + 0.72 * (1 - lz) : 0.16 + 0.84 * lz * Math.sqrt(lz)) * a; } }
         if (naCena >= 1) { if (obr > 0.04) (p.B?.[6] ? loteQ : lote)[Math.min(N - 1, Math.floor(obr * N))].push(ox, oy, tam * ok * (0.7 + 0.5 * obr)); continue; }
       }
       const M = p.corpo < 0 ? MC : MT; let nx = p.nx, ny = p.ny, nz = p.nz; if (!vivo) { nx = nx * m + p.sx * (1 - m); ny = ny * m + p.sy * (1 - m); nz = nz * m + p.sz * (1 - m); }
@@ -124,7 +128,7 @@ export function criarRosto(tela, { aoMudar = () => {} } = {}) {
       const z2 = M[6] * x + M[7] * y + M[8] * z; let k = 3.4 / (3.4 - z2), qx = X + (M[0] * x + M[1] * y + M[2] * z) * R * k, qy = Y - (M[3] * x + M[4] * y + M[5] * z) * R * k;
       const luz = Math.min(1, Math.max(0, (M[0] * nx + M[1] * ny + M[2] * nz) * -0.5 + (M[3] * nx + M[4] * ny + M[5] * nz) * 0.52 + n3 * 0.69)), b1 = 1 - Math.min(1, n3), borda = b1 * b1 * b1; let br = claro ? 0.1 + 0.8 * (1 - luz) ** 1.25 + 0.15 * borda : 0.08 + 0.88 * luz ** 2.2 + 0.3 * borda;
       br *= 1 - some; if (p.corpo >= 0) br *= p.corpo * 0.75 * (0.25 + 0.75 * m); if (n3 < 0.02) br = 0;
-      if (naCena) { const f = 1 - naCena; br = br * f + obr * naCena; qx = qx * f + ox * naCena; qy = qy * f + oy * naCena; k = k * f + ok * naCena; } else if (w) { qx = X + (qx - X) * peq + (cantoX - X) * w; qy = Y + (qy - Y) * peq + (cantoY - Y) * w; k *= encolhe; }
+      if (naCena) { const f = 1 - naCena; br = br * f + obr * naCena; qx = qx * f + ox * naCena; qy = qy * f + oy * naCena; k = k * f + ok * naCena; if (!parado) { const g = Math.sin(Math.PI * naCena) * 0.55, c1 = Math.cos(g), s1 = Math.sin(g), dx = qx - meioX, dy = qy - meioY; qx = meioX + dx * c1 - dy * s1; qy = meioY + dx * s1 + dy * c1; } } else if (w) { qx = X + (qx - X) * peq + (cantoX - X) * w; qy = Y + (qy - Y) * peq + (cantoY - Y) * w; k *= encolhe; }
       if (br < 0.05) continue; (naCena > 0.5 && p.B?.[6] ? loteQ : lote)[Math.min(N - 1, Math.floor(br * N))].push(qx, qy, tam * k * (0.55 + 0.6 * br));
     }
     const ponto = (l) => { if (!l.length) return; c.beginPath(); for (let i = 0; i < l.length; i += 3) { c.moveTo(l[i] + l[i + 2], l[i + 1]); c.arc(l[i], l[i + 1], l[i + 2], 0, 6.29); } c.fill(); };
@@ -152,16 +156,20 @@ export function criarRosto(tela, { aoMudar = () => {} } = {}) {
     const anel = [], aceso = [], nA = 72, r0 = Math.min(L, H) * 0.485, XA = Math.max(X, Math.min(L / 2, r0 + 4)), vao = ag > 0.01 ? (Q * 1.25) ** 2 : 0; for (let i = 0; i < nA; i++) { const a = i / nA * Math.PI * 2 + (progresso !== null ? -Math.PI / 2 : parado ? 0 : s * 0.05), f = v.som * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + s * 7) * Math.sin(i * 0.61 - s * 4.300))), k = 1 + Math.round(f * 3); for (let j = 0; j < k; j++) { const r = r0 - j * tam * 4.2, x = XA + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r; if (vao && (x - cxo) ** 2 + (y - cyo) ** 2 < vao) continue; (j || (progresso !== null && !j && i / nA < progresso) || (modo === 'pensando' && (i + Math.floor(s * 30)) % nA < 12) ? aceso : anel).push(x, y, tam * 0.8); } }
     c.globalAlpha = 0.35; c.fillStyle = cor[0]; ponto(anel); c.globalAlpha = Math.max(0.25, m); c.fillStyle = cor[1]; ponto(aceso); c.globalAlpha = 1;
   }
+  function por(nome, icone) { const f = montarForma(nome) || montarForma('', icone) || montarForma('lampada'); if (v.cena <= 0) for (const p of pontos || []) p.agora = null; if (f !== atual || !emCena) { mudou = performance.now(); troca = (troca + 1) % 3; } atual = f; vestir(); tomba = f.tomba; emCena = true; refaz = true; acorda(); }
   let ultimo = 0;
-  function passo(t) { quadro = 0; if (!tela.isConnected || document.hidden || !visivel) return; if (modo === 'calmo' && !emCena && t - ultimo < 30) { quadro = requestAnimationFrame(passo); return; } ultimo = t; if ((!L || Math.floor(t / 500) !== Math.floor(antes / 500)) && !medir()) return void (quadro = requestAnimationFrame(passo)); desenhar(t); if (!(quieto.matches && modo === 'calmo' && v.abre < 0.01 && !emCena && !refaz)) quadro = requestAnimationFrame(passo); }
-  function acorda() { if (!quadro && tela.isConnected) { L = 0; quadro = requestAnimationFrame(passo); } }
+  function passo(t) { quadro = 0; if (!tela.isConnected || document.hidden || !visivel) return; if (modo === 'calmo' && !emCena && t - ultimo < 30) { quadro = requestAnimationFrame(passo); return; } ultimo = t; if ((!L || Math.floor(t / 500) !== Math.floor(antes / 500)) && !medir()) return void (quadro = requestAnimationFrame(passo)); desenhar(t); if (!(quieto.matches && modo === 'calmo' && v.abre < 0.01 && v.rosto > 0.99 && !refaz)) quadro = requestAnimationFrame(passo); }
+  function acorda() { L = 0; /* mede de novo mesmo com quadro marcado: parado, só haverá esse */ if (!quadro && tela.isConnected) { quadro = requestAnimationFrame(passo); } }
   new IntersectionObserver((e) => { visivel = e.at(-1).isIntersecting; if (visivel) acorda(); }).observe(tela); document.addEventListener('visibilitychange', acorda); new ResizeObserver(acorda).observe(tela); quieto.addEventListener?.('change', acorda);
   // o olhar segue o dedo (ou o mouse) por um instante; só guarda o ponto, a conta é feita no próximo quadro
   const segue = (e) => { if (quieto.matches || !visivel || performance.now() - dedo < 60) return; const r = tela.getBoundingClientRect(); if (!r.width) return; dedo = performance.now(); alvoOlho = [Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / 190)), Math.max(-1, Math.min(1, (r.top + r.height * 0.42 - e.clientY) / 190))]; };
   document.addEventListener('pointerdown', segue, { passive: true }); document.addEventListener('pointermove', segue, { passive: true });
   return {
     /** Mostra um objeto feito das bolinhas (nome de forma ou emoji). null = volta a ser só rosto. */
-    formar(nome, icone) { if (!nome && !icone) { emCena = false; progresso = null; return acorda(); } const f = montarForma(nome, icone) || montarForma('lampada'); if (!pontos) medir(); if (v.cena <= 0) for (const p of pontos || []) p.agora = null; atual = f; vestir(); mudou = performance.now(); tomba = DE_CIMA.has(nome) ? 0.5 : 0.16; emCena = true; acorda(); },
+    formar(nome, icone) {
+      const minha = ++pedido; if (!nome && !icone) { emCena = false; progresso = null; return acorda(); } if (!pontos) medir();
+      if (falta(nome)) return void carregar().catch(() => 0).then(() => { if (minha === pedido) por(nome, icone); }); por(nome, icone); // forma pouco usada: busca e monta em seguida
+    },
     get formando() { return emCena; },
     /** 0 a 1 acende o anel em volta; null apaga. */
     progresso(p) { progresso = p; acorda(); },

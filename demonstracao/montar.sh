@@ -1,9 +1,9 @@
 #!/bin/sh
 # Monta a demonstração (só navegador, sem casa de verdade) em demonstracao/pronta
-cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/pontos.js ../web/formas.js pronta/ && sed "s#'/formas.js'#'./formas.js'#" ../web/rosto.js > pronta/rosto.js
+cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/pontos.js ../web/formas.js ../web/formas-mais.js pronta/ && for f in rosto galeria; do sed "s#'/formas.js'#'./formas.js'#" ../web/$f.js > pronta/$f.js; done
 python3 - <<'P'
 import re
-s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace("from '/rosto.js'","from './rosto.js'").replace("from '/pontos.js'","from './pontos.js'").replace('src="/icone.svg"','src="icone.svg"')
+s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace("from '/rosto.js'","from './rosto.js'").replace("from '/pontos.js'","from './pontos.js'").replace("import('/galeria.js')","import('./galeria.js')").replace('src="/icone.svg"','src="icone.svg"')
 s=s.rstrip()+"\nglobalThis.recomecar = () => { aba = 'casa'; fala.hidden = true; comecar(); };\n"
 open('pronta/app.js','w').write(s)
 open('pronta/escuta.js','w').write(open('../web/escuta.js').read().replace("from '/comum/","from './comum/"))
