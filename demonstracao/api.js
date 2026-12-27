@@ -1,8 +1,11 @@
 // Faz de conta do servidor, dentro do navegador: mesmas regras de permissão e de linguagem, aparelhos simulados.
 import { decidir, pode, podeVerAparelho, PAPEIS, ACOES } from './comum/politica.js';
-import { falar, depoisDoNome, escolher } from './comum/entender.js';
+import { falar, depoisDoNome, escolher, rotinaDaFrase } from './comum/entender.js';
 import { interpretar, lembrar, sugerir } from './comum/contexto.js';
 import { acharCena, pedeCena, SEI_DE_COR } from './comum/cenas.js';
+import { social, semSaudacao, exemplos } from './comum/social.js';
+import { agente, cara, chamado, porAssunto, soTraduz, faltaIA } from './comum/escolha.js';
+import { perguntaTempo } from './comum/clima.js';
 import { aprender, avisos } from './comum/aprender.js';
 import { pintarTv, CSS_TV } from './comum/tv.js';
 import { desenho } from './formas.js';
@@ -39,8 +42,17 @@ function energia(p, tipo) {
   const l = S.ap.filter((a) => base[a.id] && (!tipo || a.tipo === tipo)).map((a, i) => { let k = 0; for (let d = 0; d < n; d++) k += base[a.id] * f(d, i); return { id: a.id, nome: a.nome, tipo: a.tipo, kwh: k, reais: k * S.aj.tarifa, estimado: true }; }).sort((a, b) => b.kwh - a.kwh), dias = []; for (let d = n - 1; d >= 0; d--) dias.push({ dia: dia(d), kwh: Object.values(base).reduce((s, b, i) => s + b * f(d, i), 0) });
   const kwh = l.reduce((s, x) => s + x.kwh, 0); return { tarifa: S.aj.tarifa, kwh, reais: kwh * S.aj.tarifa, aparelhos: l, dias, estimado: true };
 }
-function conversa(frase) {
-  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase; const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
+/** Como no servidor: toda resposta leva o agente e o humor. Aqui a IA e a previsão ficam desligadas. */
+function conversa(f) { const { ag = 'casa', humor, ...r } = responderA(f); return { ...r, agente: cara(agente(ag)), humor: humor || (r.pendencia ? 'atento' : r.opcoes?.length ? 'duvida' : r.resultados ? (r.resultados.every((x) => x.status === 'confirmado') ? 'feliz' : 'atento') : r.cena ? 'feliz' : 'neutro') }; }
+function responderA(frase) {
+  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase;
+  if (!rotinaDaFrase(frase, pode(S.eu, 'rotinas') ? S.rotinas : [])) {
+    const ch = chamado(frase); if (ch && !ch.resto && ch.id !== 'casa') { const a = agente(ch.id); return { texto: a.exigeIA ? faltaIA(a) : a.apresenta, ag: a.id, humor: a.exigeIA ? 'atento' : 'feliz', sugestoes: a.exemplos }; }
+    const oi = social(frase, { nome: S.nome, pessoa: S.eu.nome, ultima: S.mem.ultimaFala }); if (oi) { S.mem.ultimaFala = oi.texto; return { texto: oi.texto, humor: oi.humor, ...(oi.sobre === 'ajuda' ? { sugestoes: exemplos(listar(), {}) } : {}) }; }
+    frase = semSaudacao(frase, S.nome); if (perguntaTempo(frase)) return { texto: 'Na versão instalada eu respondo com a previsão da sua cidade. Na demonstração não consulto nada fora daqui.', ag: 'meteorologista', forma: 'nuvem' };
+    if (soTraduz(frase)) return { texto: faltaIA(agente('tradutor')), ag: 'tradutor', humor: 'atento' };
+  }
+  const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena, ag: 'cozinha' }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
   if (e.tipo === 'comando') { if (e.itens.length === 1) { S.ctx.ultimo = e.itens[0].aparelhoId; S.ctx.ultimaAcao = e.itens[0].acao; } const r = pedir(e.itens, 'voz', e.emGrupo), feitos = e.itens.filter((i) => r.resultados.some((x) => x.aparelhoId === i.aparelhoId && x.status === 'confirmado')); if (feitos.length) { lembrar(S.mem, feitos, aps); r.sugestoes = sugerir(S.mem, listar()); } S.mem.ultimaFala = r.texto; return r; }
   if (e.tipo === 'rotina') return pedir(S.rotinas.find((r) => r.id === e.id).acoes, 'rotina');
   if (e.tipo === 'agendar') return e.emGrupo ? { texto: `Agendar ${e.itens.length} aparelhos de uma vez pede confirmação na versão instalada.` } : { texto: `Combinado: daqui a ${e.minutos} minutos. (Na demonstração isso não acontece de verdade.)` };
@@ -51,7 +63,8 @@ function conversa(frase) {
   if (e.sobre === 'camera') return pode(S.eu, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
   if (e.sobre === 'estado') return { texto: e.ids.map((i) => { const a = ap(i), s = a.estado; return `${a.nome}: ${a.tipo === 'geladeira' ? `porta ${s.porta}, ${s.temperatura} graus` : a.tipo === 'camera' ? (s.gravando ? 'gravando' : 'pausada') : s.ligado ? 'ligado' : 'desligado'}.`; }).join(' ') };
   if (pedeCena(frase)) return { texto: `Na demonstração eu sei: ${SEI_DE_COR.join(', ')}. Outras receitas pedem a IA ligada.` };
-  return { texto: 'Esse vai para a IA, que fica desligada na demonstração. Tente "liga a TV" ou "bota o ar do quarto em 21".' };
+  const a = agente(porAssunto(frase) || 'casa'); if (a.exigeIA) return { texto: faltaIA(a), ag: a.id, humor: 'atento', sugestoes: a.exemplos };
+  return { texto: 'Esse vai para a IA, que fica desligada na demonstração. Tente "liga a TV" ou "bota o ar do quarto em 21".', humor: 'duvida', sugestoes: exemplos(listar(), {}) };
 }
 const passoTv = ({ passo, tempo }) => { const p = tempo && S.cena.cena.passos[tempo.passo]; Object.assign(S.cena, { i: passo, tempo: p ? { nome: p.texto, fim: Date.now() + tempo.falta } : null }); };
 globalThis.CASA_API = async (metodo, rota, c = {}) => {
@@ -63,6 +76,7 @@ globalThis.CASA_API = async (metodo, rota, c = {}) => {
     case 'POST /api/habitos/responder': { const h = hab(), s = h.sugestoes.find((x) => x.id === c.id), a = h.avisos.find((x) => x.id === c.id); RESP.push({ base: s?.base || a?.id, min: s?.min || 0, tipo: (s || a)?.tipo, resposta: c.resposta, em: Date.now() }); return {}; }
     case 'POST /api/cena/mostrar': { S.cena = { cena: c.cena, ...c }; const r = pedir([{ aparelhoId: c.aparelhoId, acao: 'mostrar', valor: 'cena' }], 'botao'), naTv = ap('tv')?.estado.tela === 'cena'; if (!naTv) S.cena = null; else passoTv(c); return { ...r, naTv }; }
     case 'POST /api/cena/passo': { const naTv = !!S.cena && ap('tv')?.estado.tela === 'cena'; if (naTv) passoTv(c); return { naTv }; }
+    case 'POST /api/tarefa/passo': return {};
     case 'POST /api/cena/fechar': { S.cena = null; if (ap('tv')?.estado.tela === 'cena') ap('tv').estado.tela = null; return {}; }
     case 'POST /api/comando': return pedir([c], 'botao'); case 'POST /api/confirmar': { const p = S.pend; S.pend = null; return p?.id === c.id ? pedir(p.itens, 'botao', false, true) : erro('Esse pedido venceu. Peça de novo.'); }
     case 'POST /api/conversa': return conversa(c.frase); case 'GET /api/energia': return energia(u.searchParams.get('periodo'));

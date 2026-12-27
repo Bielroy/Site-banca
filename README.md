@@ -5,6 +5,7 @@ Seu Jarvis de casa, que aprende os costumes e sugere rotinas: aparelhos, convers
 - Experimentar sem mexer em nada: `npm install` e `npm run demo`
 - Instalar de verdade: [docs/INSTALAR.md](docs/INSTALAR.md)
 - Como foi pensado: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
+- Agentes (Cozinha, Meteorologista, Tradutor...): [docs/AGENTES.md](docs/AGENTES.md)
 - Segurança: [docs/SEGURANCA.md](docs/SEGURANCA.md)
 - Testes: `npm test` (o da câmera precisa do ffmpeg)
 
