@@ -14,6 +14,7 @@
 - **Análise da IA** envia à Anthropic só o resumo: aparelhos, cômodos, costumes, rotinas, gasto e cidade, se preenchida. Não vão pessoas, câmera, IP nem senha. A semanal vem desligada.
 - **Cotas da IA e da voz paga** são divididas por pessoa, com uma parte só do dono. Fica anotado, por 90 dias, quantas chamadas e tokens cada um usou, nunca o que foi dito.
 - **Internet não manda na casa.** Se a IA leu uma página, qualquer comando que ela peça naquela resposta, e nas seguintes enquanto a página estiver na conversa, só sai com toque na tela. Visitante e criança não têm a pesquisa.
+- **Espaço das gravações.** Sem limite nos Ajustes, a central só avisa quando faltar espaço. Com limite, tira do celular as que já estão na nuvem; se não bastar, para de guardar novas e avisa. Nunca apaga antes do prazo uma gravação que só existe ali.
 - **Gravação cifrada antes de subir.** Quem invadir a nuvem vê lixo. Apagar destrói a chave.
 - **Remover alguém** vale no pedido seguinte e cancela os convites que a pessoa criou.
 - **Registro de quem fez o quê** por 180 dias. Nem o dono edita pelo app.

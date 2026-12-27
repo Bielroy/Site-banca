@@ -25,15 +25,15 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv, manutencaoEm = 60000 } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv, discoLivre, manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
   const cofre = abrirCofre(pasta, env), db = abrirBanco(path.join(pasta, 'casa.db'));
   const imp = db.ajuste('impressao'); if (imp && imp !== cofre.impressao) throw new Error('A chave-mestra não é a que cifrou esta casa. Devolva a chave certa.'); if (!imp) db.ajustar('impressao', cofre.impressao);
   const contas = criarContas({ db, cofre, origem });
-  let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), aviso: (m) => { avisos.nuvem = m; } });
-  const avisos = { copia: null, nuvem: null }; // o último problema de cada área; null quando passou
+  let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), livre: discoLivre, aviso: (m, area = 'nuvem') => { avisos[area] = m; } });
+  const avisos = { copia: null, nuvem: null, disco: null }; // o último problema de cada área; null quando passou
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
   const ia = criarIA({ db, env, url: urlIA }), habitos = criarHabitos({ db, env, ia });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila }); habitos.usar(casa);
@@ -85,12 +85,13 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
-    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
+    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), tetoGb: db.ajuste('camera_teto_gb'), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
     'POST /api/ajustes': [true, ({ s, c }) => {
       exige(s, 'ajustes');
       if (c.nome !== undefined) { const n = String(c.nome).replace(/[<>]/g, '').trim().slice(0, 20); if (!n) throw erro(400, 'Dê um nome.'); db.ajustar('nome', n); }
       if (c.tarifa !== undefined) { const t = Number(c.tarifa); if (!(t > 0 && t < 10)) throw erro(400, 'Tarifa em reais por kWh.'); db.ajustar('tarifa', t); }
       if (c.dias !== undefined) { const d = Number(c.dias); if (!(d >= 1 && d <= 90)) throw erro(400, 'De 1 a 90 dias.'); db.ajustar('guardar_dias', Math.round(d)); }
+      if (c.tetoGb !== undefined) { const g = c.tetoGb === null || c.tetoGb === '' ? null : Number(c.tetoGb); if (g !== null && !(g >= 1 && g <= 4000)) throw erro(400, 'Limite de 1 a 4000 GB, ou vazio para não ter limite.'); db.ajustar('camera_teto_gb', g); }
       if (c.soMovimento !== undefined) db.ajustar('gravar_so_movimento', !!c.soMovimento);
       if (c.vozPausada !== undefined) db.ajustar('voz_pausada', !!c.vozPausada);
       if (c.aprender !== undefined) { db.ajustar('aprender', !!c.aprender); habitos.mudou(); }
@@ -138,11 +139,12 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     }
     json(res, 200, await fn({ s, c, u, res, bruto, tipo }));
   }
-  const cacheVideo = new Map(); // o iPhone pede o vídeo em pedaços; evita decifrar a cada pedaço
+  const vistos = new Map(); // o iPhone pede o vídeo em pedaços: uma linha na atividade por pessoa e vídeo a cada 2 minutos
   async function video(s, u, req, res) {
     const g = cameras.achar(u.searchParams.get('id')); exige(s, 'ver_gravacoes'); if (!g) throw erro(404, 'Gravação não encontrada.');
-    const k = hash(s.hash + g.id); let b = cacheVideo.get(k);
-    if (!b) { reg(s, `viu gravação de ${new Date(g.inicio).toLocaleString('pt-BR')}`); b = await cameras.abrir(g); cacheVideo.set(k, b); setTimeout(() => cacheVideo.delete(k), 120000).unref(); if (cacheVideo.size > 6) cacheVideo.delete(cacheVideo.keys().next().value); }
+    const k = hash(s.hash + g.id); let b;
+    if (!vistos.has(k)) { reg(s, `viu gravação de ${new Date(g.inicio).toLocaleString('pt-BR')}`); vistos.set(k, 1); setTimeout(() => vistos.delete(k), 120000).unref(); }
+    b = await cameras.abrir(g);
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''); let i = 0, f = b.length - 1;
     if (m && (m[1] || m[2])) { if (m[1]) { i = Number(m[1]); if (m[2]) f = Math.min(f, Number(m[2])); } else i = Math.max(0, b.length - Number(m[2])); if (i > f) { res.writeHead(416, { 'content-range': `bytes */${b.length}` }); return res.end(); } }
     res.writeHead(m ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': f - i + 1, ...(m ? { 'content-range': `bytes ${i}-${f}/${b.length}` } : {}) }); res.end(b.subarray(i, f + 1));

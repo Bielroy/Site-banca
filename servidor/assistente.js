@@ -33,7 +33,7 @@ export function criarAssistente({ db, casa, conversas, ia, habitos = null, env =
     const e = a.estado; if (a.fora || !e) return `${a.nome} não está respondendo agora.`;
     const p = [];
     if (a.tipo === 'geladeira') { if (e.porta) p.push(`porta ${e.porta}`); if (e.temperatura != null) p.push(`${n1(e.temperatura)} graus`); if (!e.porta) p.push('não consigo ver a porta'); }
-    else if (a.tipo === 'camera') p.push(e.gravando ? 'gravando' : e.problema || 'gravação pausada');
+    else if (a.tipo === 'camera') p.push(e.gravando ? (e.aviso ? 'com imagem, mas sem guardar gravações: chegou no limite de disco' : 'gravando') : e.problema || 'gravação pausada');
     else { p.push(e.ligado ? 'ligado' : 'desligado'); if (e.ligado && e.temperatura != null) p.push(`em ${n1(e.temperatura)} graus`); }
     return `${a.nome}: ${p.join(', ')}.`;
   }
