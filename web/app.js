@@ -3,6 +3,7 @@ import { CONEXOES, porModelo, POTENCIA_PADRAO } from '/comum/catalogo.js';
 
 import { DIAS_MINIMOS } from '/comum/aprender.js';
 import { criarEscuta, temEscuta, sinal } from '/escuta.js';
+import { encerra } from '/comum/encerrar.js';
 import { ehCelular, jeito, atrapalhou, comNome, resumoDe, gravar } from '/quem.js';
 import { AMOSTRAS, TAMANHO } from '/comum/timbre.js';
 import { criarRosto } from '/rosto.js';
@@ -44,7 +45,7 @@ async function digital() {
 // ------------------------------------------------------------------ entrada
 function casca(v) { doca.hidden = $('#abas').hidden = !v; }
 function telaEntrar(msg = '') {
-  casca(false); fala.hidden = true; if (folha.open) folha.close();
+  casca(false); fala.hidden = true; if (folha.open) folha.close(); if (escuta?.ligada) escuta.parar(); // a escuta volta depois de entrar
   tela.innerHTML = `<div class="entrada"><img src="/icone.svg" alt=""><h1>Central da casa</h1><p class="fraca">Entre com o Face ID, a digital ou o bloqueio de tela deste celular.</p><p class="erro" role="alert">${esc(msg)}</p><button class="bt cheio" data-a="entrar">Entrar</button><p class="fraca mini">Primeira vez? Abra o link de convite que o dono da casa mandou.</p></div>`;
 }
 async function telaConvite(codigo) {
@@ -62,7 +63,7 @@ async function telaConvite(codigo) {
 async function comecar() {
   const m = /convite=([\w-]+)/.exec(location.hash); if (m) return telaConvite(m[1]);
   try { E = await pedirCru('GET', '/api/inicio'); } catch (e) { return e.rede ? telaEntrar(e.message) : telaEntrar(); }
-  casca(true); $('#frase').placeholder = `Fale com ${E.nome}`; $('#mic').innerHTML = ic('mic'); $('#ouvido').innerHTML = ic('ouvido'); abas(); mostrar();
+  casca(true); $('#frase').placeholder = `Fale com ${E.nome}`; $('#mic').innerHTML = ic('mic'); $('#ouvido').innerHTML = ic('ouvido'); abas(); mostrar(); retomarEscuta();
 }
 async function atualizar() { if (!E || document.hidden || aba !== 'casa') return; try { E = await api('GET', '/api/inicio'); if (!folha.open) mostrar(); } catch { /* próxima volta */ } }
 
@@ -215,12 +216,12 @@ function ajustesDeVoz() {
   const v = ajVoz(), l = vozesDoAparelho(), faixa = (k, n, min, max) => `<label>${n}<input type="range" name="${k}" min="${min}" max="${max}" step="0.05" value="${v[k] || 1}"></label>`;
   return `<h2>Voz</h2><form id="fvoz" class="cartao" style="margin-top:0">`
     + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural (ElevenLabs)</label><label>Qual voz<select name="id"><option value="">Padrão</option></select></label>` : '<p class="fraca mini">Para uma voz natural, coloque a chave ELEVENLABS_API_KEY no arquivo .env.</p>')
-    + `<label>Voz do celular<select name="voz"><option value="">A melhor disponível</option>${l.map((x) => `<option value="${esc(x.name)}" ${x.name === v.voz ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${faixa('ritmo', 'Velocidade', 0.8, 1.3)}${faixa('tom', 'Tom', 0.6, 1.4)}<label class="marca"><input type="checkbox" name="continuar" ${v.continuar ? 'checked' : ''}>Depois de um pedido, ouvir o próximo sem dizer o nome</label><p class="fraca mini">Com a TV ligada, o som dela pode virar pedido.</p><button type="button" class="bt cheio" data-a="voztestar">Ouvir a voz</button></form>`;
+    + `<label>Voz do celular<select name="voz"><option value="">A melhor disponível</option>${l.map((x) => `<option value="${esc(x.name)}" ${x.name === v.voz ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${faixa('ritmo', 'Velocidade', 0.8, 1.3)}${faixa('tom', 'Tom', 0.6, 1.4)}<label class="marca"><input type="checkbox" name="continuar" ${continua() ? 'checked' : ''}>Depois de um pedido, ouvir o próximo sem dizer o nome</label><label>Quanto silêncio encerra a conversa<select name="janela">${[...new Set([5, 8, 12, 20, janelaDe()])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === janelaDe() ? 'selected' : ''}>${n} segundos</option>`).join('')}</select></label><p class="fraca mini">Para encerrar na hora, diga "obrigado", "só isso" ou "pode parar". Com a TV ligada, o som dela pode virar pedido: use menos segundos.</p><button type="button" class="bt cheio" data-a="voztestar">Ouvir a voz</button></form>`;
 }
 function ligarAjustesDeVoz() {
   const f = $('#fvoz'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
-  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }));
+  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, janela: Number(f.elements.janela.value), ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }));
   if (E.vozNatural) api('GET', '/api/vozes').then((r) => { const s = f.elements.id; for (const x of r.vozes) s.add(new Option(x.nome, x.id, false, x.id === ajVoz().id)); }).catch((e) => responder({ texto: e.message }));
 }
 // ------------------------------------------------------------------ quem está falando: só um palpite, para chamar pelo nome
@@ -239,8 +240,8 @@ async function palpitar(resumo) {
 const logo = (p, ms = 1500) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms, null))]);
 /** Grava uma frase com a escuta pelo nome parada, para as duas não brigarem pelo microfone. */
 async function ouvirVoz(aoNivel) {
-  const viva = escuta?.ligada; if (viva) { escuta.calar(); await new Promise((r) => setTimeout(r, 400)); }
-  try { return await resumoDe(await (await gravar({ aoNivel, min: 2500 })).som); } catch (e) { throw e.name === 'NotAllowedError' ? new Error('Libere o microfone para eu ouvir.') : new Error('Não consegui gravar neste aparelho.'); } finally { if (viva) escuta.voltar(false); }
+  const viva = escuta?.ligada; escuta?.calar('gravar'); if (viva) await new Promise((r) => setTimeout(r, 400));
+  try { return await resumoDe(await (await gravar({ aoNivel, min: 2500 })).som); } catch (e) { throw e.name === 'NotAllowedError' ? new Error('Libere o microfone para eu ouvir.') : new Error('Não consegui gravar neste aparelho.'); } finally { escuta?.voltar('gravar'); }
 }
 const FRASES_VOZ = ['Jarvis, liga a luz da sala e abaixa o volume da televisão', 'Que horas começa a chover amanhã de tarde', 'Coloca o ar do quarto em vinte e três graus', 'Quanto a gente gastou de energia essa semana', 'Me ajuda a fazer um bolo de cenoura com chocolate', 'Desliga tudo e boa noite, até amanhã cedo'].slice(0, AMOSTRAS);
 function formQuem() {
@@ -258,6 +259,8 @@ function lerFrases(d) {
 // ------------------------------------------------------------------ conversa
 let falaT, porVoz = false, historico = [], historicoEm = 0;
 const ajVoz = () => { try { return JSON.parse(localStorage.voz || '{}'); } catch { return {}; } };
+/** Conversa sem repetir o nome. Vem ligada; quem salvou esta tela antes de existir o tempo de espera também começa com ela ligada. */
+const continua = () => { const v = ajVoz(); return !v.janela || !!v.continuar; }, janelaDe = () => Math.min(30, Math.max(4, Number(ajVoz().janela) || 8));
 const porAjVoz = (x) => { try { localStorage.voz = JSON.stringify({ ...ajVoz(), ...x }); } catch { /* só nesta visita */ } };
 function responder(r, disse = '') {
   clearTimeout(falaT); const p = r.pendencia, seguro = (u) => /^https:\/\/(open\.spotify\.com|music\.youtube\.com|duckduckgo\.com)\//.test(u);
@@ -267,7 +270,7 @@ function responder(r, disse = '') {
   if (!p && !r.opcoes?.length && !r.links?.length && !r.fontes?.length) falaT = setTimeout(() => { fala.hidden = true; }, r.sugestoes?.length ? 20000 : 9000); else if (p) falaT = setTimeout(() => { fala.hidden = true; }, p.vence * 1000);
   if (r.texto === '...') return void (disse === 'Estou ouvindo' ? rosto.ouvir() : rosto.pensar()); rosto.dizer(r.texto);
   const q = disse && r.quem; if (q !== undefined && q !== '') fala.insertAdjacentHTML('afterbegin', `<p class="disse">${q ? `Parece ${esc(q.nome)} falando` : 'Não sei quem falou'}</p>`);
-  if (porVoz) falarAlto(r.texto, { seguir: !!r.opcoes || /\?$/.test(r.texto) || (ajVoz().continuar && !!r.sugestoes), pendente: !!p });
+  if (porVoz) falarAlto(r.texto, { seguir: (!!disse || !!r.segue) && !r.tchau && (continua() || !!r.opcoes || /\?$/.test(r.texto)), pendente: !!p });
 }
 /** Turnos anteriores, apagados, para não perder o fio da conversa. */
 function anteriores(disse) {
@@ -282,7 +285,7 @@ function abrirCena(c, { passo = 0, tarefa = null } = {}) {
   c = validarCena(c); if (!c) return; if (cena) fecharCena(); cena = { ...c, tarefa, i: 0, mudo: false, tempo: null, tv: null, vez: 0, saiDoPalco: !document.body.classList.contains('palco') }; clearTimeout(falaT); fala.hidden = true; if (folha.open) folha.close();
   if (aba !== 'casa') { aba = 'casa'; abas(); mostrar(); } entrarNoPalco(); document.body.classList.add('emcena'); quadroCena.hidden = false; liberarSom(); navigator.wakeLock?.request('screen').then((w) => { if (cena) sono = w; else w.release(); }).catch(() => {}); passoCena(Math.min(passo, c.passos.length - 1));
 }
-function fecharCena() { if (!cena) return; if (cena.tv) api('POST', '/api/cena/fechar').catch(() => {}); clearInterval(cena.tempo?.bate); clearTimeout(cena.anda); const sai = cena.saiDoPalco; cena = null; sono?.release?.().catch(() => {}); sono = null; calarVoz(); rosto.calar(); rosto.formar(null); quadroCena.hidden = true; document.body.classList.remove('emcena'); if (sai) sairDoPalco(); if (escuta?.ligada) escuta.voltar(false); }
+function fecharCena() { if (!cena) return; if (cena.tv) api('POST', '/api/cena/fechar').catch(() => {}); clearInterval(cena.tempo?.bate); clearTimeout(cena.anda); const sai = cena.saiDoPalco; cena = null; sono?.release?.().catch(() => {}); sono = null; calarVoz(); rosto.calar(); rosto.formar(null); quadroCena.hidden = true; document.body.classList.remove('emcena'); if (sai) sairDoPalco(); }
 function pintarCena() {
   const p = cena.passos[cena.i], n = cena.passos.length, t = cena.tempo;
   quadroCena.innerHTML = `<p class="onde">${esc(cena.titulo)}, passo ${cena.i + 1} de ${n}</p><div class="trilho" aria-hidden="true">${cena.passos.map((_, k) => `<i class="${k <= cena.i ? 'foi' : ''}"></i>`).join('')}</div><h2>${esc(p.texto)}</h2><p class="dito" aria-live="polite">${esc(p.fala)}</p>${t || p.minutos ? `<button class="bt leve cheio" data-a="cenatempo">${ic('rotinas')}<span id="falta">${t ? esc(faltaDe(t)) : `Marcar ${n1(p.minutos)} ${p.minutos > 1 ? 'minutos' : 'minuto'}`}</span></button>` : ''}<div class="fila"><button class="bt leve" data-a="cenavai" data-v="-1" ${cena.i ? '' : 'disabled'}>Voltar</button><button class="bt leve" data-a="cenavai" data-v="0">Repetir</button><button class="bt forte" data-a="cenavai" data-v="1">${cena.i === n - 1 ? 'Terminar' : 'Próximo'}</button></div><button class="mudo" data-a="cenamudo" aria-pressed="${cena.mudo}">${cena.mudo ? 'Ligar a voz' : 'Tirar a voz'}</button>${botoesTv()}`;
@@ -344,11 +347,11 @@ const vozesDoAparelho = () => ('speechSynthesis' in window ? speechSynthesis.get
 const nota = (v) => (/pt[-_]br/i.test(v.lang) ? 4 : 0) + (/natural|neural/i.test(v.name) ? 3 : 0) + (/network|online|enhanced|premium/i.test(v.name) || v.localService === false ? 1 : 0);
 let som = null, tocando = null, vez = 0;
 function liberarSom() { try { som ||= new (window.AudioContext || window.webkitAudioContext)(); som.resume(); } catch { /* sem áudio */ } if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }
-function calarVoz() { vez++; try { tocando?.stop(); } catch { /* já parou */ } tocando = null; globalThis.speechSynthesis?.cancel(); }
+function calarVoz() { vez++; try { tocando?.stop(); } catch { /* já parou */ } tocando = null; globalThis.speechSynthesis?.cancel(); escuta?.voltar('fala'); }
 async function falarAlto(texto, { seguir = false, pendente = false, fim = null } = {}) {
-  calarVoz(); const minha = vez, viva = escuta?.ligada, t = falavel(texto), v = ajVoz(); let relogio, acabou = false;
-  const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) escuta.voltar(seguir && !pendente); fim?.(); };
-  if (viva) escuta.calar(); if (viva || fim) { relogio = setTimeout(volta, 4000 + t.length * 110); }
+  calarVoz(); const minha = vez, viva = escuta?.ligada || escuta?.atento || (seguir && toqueVale()), t = falavel(texto), v = ajVoz(); let relogio, acabou = false;
+  const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) criaEscuta().voltar('fala', seguir && !pendente); fim?.(); };
+  if (viva) criaEscuta().calar('fala'); if (viva || fim) { relogio = setTimeout(volta, 4000 + t.length * 110); }
   if (E?.vozNatural && v.natural !== false && som) {
     try {
       const r = await api('POST', '/api/falar', { texto: t, voz: v.id }), buf = await som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer);
@@ -362,23 +365,38 @@ async function falarAlto(texto, { seguir = false, pendente = false, fim = null }
 }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 async function dizer(t, ouvida = false, palpite = null) {
-  t = t.trim(); if (!t) return; if (quemVale() && /^(voce )?(sabe )?quem (e que )?(ta|esta) falando$/.test(limpar(t))) return tentar(A.quemsou); $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT);
-  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); const q = palpite ? await logo(palpite) : porVoz ? quemAgora() : null; if (q) { r.texto = comNome(r.texto, E.eu.nome, q, quemAntes !== q.nome); quemAntes = q.nome; } if (palpite) r.quem = q; aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
+  t = t.trim(); if (!t) return; if (quemVale() && /^(voce )?(sabe )?quem (e que )?(ta|esta) falando$/.test(limpar(t))) return tentar(A.quemsou); $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT); const f = fechou, tchau = porVoz && encerra(t, E.nome) /* "obrigado" dito no botão: responde e não segue ouvindo */, quieto = () => { if (f !== fechou) porVoz = false; }; // fechou enquanto ela pensava: a resposta aparece, sem voz
+  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); quieto(); const q = palpite ? await logo(palpite) : porVoz ? quemAgora() : null; if (q) { r.texto = comNome(r.texto, E.eu.nome, q, quemAntes !== q.nome); quemAntes = q.nome; } if (palpite) r.quem = q; aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder({ ...r, tchau }, t); espiar(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { quieto(); vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
 }
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
-let escuta = null;
-function ligarEscuta() {
-  porVoz = true; liberarSom();
-  escuta ||= criarEscuta({ nome: () => E?.nome || 'Jarvis', aoChamar: () => { calarVoz(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
-    aoMudar: (s) => { const b = $('#ouvido'); b.setAttribute('aria-pressed', s.ligada); doca.classList.toggle('atento', !!s.atento); $('#frase').placeholder = s.ligada ? `Diga "${E?.nome || 'Jarvis'}"` : `Fale com ${E?.nome || 'Jarvis'}`; if (s.erro) responder({ texto: s.erro }); } });
-  escuta.ligar();
+let escuta = null, conversaMic = false, fechou = 0; // conversaMic: esta conversa começou no botão do microfone. fechou: conta os toques no X
+const querEscuta = (v) => { try { if (v === undefined) return localStorage.escuta === '1'; if (v) localStorage.escuta = '1'; else delete localStorage.escuta; } catch { /* só nesta visita */ } return false; };
+const toqueVale = () => conversaMic && continua() && temEscuta() && !globalThis.CASA_API;
+const semSom = () => navigator.userActivation?.hasBeenActive === false; // sem nenhum toque, o navegador não deixa a página falar
+/** O aviso em cima da barra: a pessoa sempre vê se o microfone está aberto. toque = precisa de um toque para voltar. */
+function pilula(s, toque = false) {
+  const b = $('#escutando'), nome = E?.nome || 'Jarvis', t = toque ? 'Toque aqui para eu voltar a escutar' : s?.atento ? 'Ouvindo você' : s?.ligada ? (s.mudo ? 'Microfone em pausa' : `Esperando "${nome}"${semSom() ? '. Toque para eu poder falar' : ''}`) : '';
+  b.hidden = !t; if (b.textContent !== t) b.textContent = t; b.classList.toggle('viva', !!s?.atento && !toque); b.disabled = !toque;
 }
+const criaEscuta = () => (escuta ||= criarEscuta({ nome: () => E?.nome || 'Jarvis', janela: () => janelaDe() * 1000, acabou: (t) => !cena && encerra(t, E?.nome), aoChamar: () => { calarVoz(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
+  aoEncerrar: () => { conversaMic = false; if ($('.disse:last-of-type', fala)?.textContent === 'Estou ouvindo') fala.hidden = true; },
+  aoMudar: (s) => { $('#ouvido').setAttribute('aria-pressed', s.ligada); doca.classList.toggle('atento', s.atento); $('#frase').placeholder = s.ligada ? `Diga "${E?.nome || 'Jarvis'}"` : `Fale com ${E?.nome || 'Jarvis'}`; if (!cena && !parar) { if (s.atento && rosto.modo === 'calmo') rosto.ouvir(); else if (!s.atento && rosto.modo === 'ouvindo') rosto.calar(); } pilula(s, !!s.erro); if (s.erro) responder({ texto: s.erro }); } }));
+function ligarEscuta(quieta = false) { porVoz = true; if (!quieta) liberarSom(); querEscuta(true); criaEscuta().ligar({ quieta }); }
+/** Ao abrir o app: volta sozinha se a pessoa deixou ligada e o microfone já está liberado; senão, pede um toque. */
+async function retomarEscuta() {
+  if (globalThis.CASA_API || !temEscuta() || !querEscuta() || escuta?.ligada) return;
+  let p = ''; try { p = (await navigator.permissions.query({ name: 'microphone' })).state; } catch { /* este navegador não conta */ }
+  if (!E || !querEscuta() || escuta?.ligada) return; if (p === 'granted') ligarEscuta(true); else pilula(null, true);
+}
+function pararEscuta() { querEscuta(false); conversaMic = false; escuta?.parar(); pilula(null); }
+document.addEventListener('pointerup', () => { if (escuta?.ligada && $('#escutando').textContent.includes('poder falar')) { liberarSom(); escuta.avisar(); } });
 let parar = null;
 async function ouvir() {
-  if (parar) return parar(); const m = $('#mic'); porVoz = true; calarVoz(); liberarSom(); // o navegador só libera o som dentro de um toque
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, fim = () => { parar = null; if (rosto.modo === 'ouvindo') rosto.calar(); m.classList.remove('ouvindo'); };
+  if (parar) return parar(); const m = $('#mic'); porVoz = conversaMic = true; calarVoz(); liberarSom(); // o navegador só libera o som dentro de um toque
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, fim = () => { parar = null; if (rosto.modo === 'ouvindo') rosto.calar(); m.classList.remove('ouvindo'); escuta?.voltar('mic'); };
+  if (escuta?.ligada || escuta?.atento) { let desistiu = false; parar = () => { desistiu = true; }; escuta.calar('mic'); await new Promise((r) => setTimeout(r, 300)); parar = null; if (desistiu) return fim(); } // o microfone é de um por vez
   if (E.transcricao && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return responder({ texto: 'Libere o microfone para eu ouvir, ou escreva o pedido.' }); }
+    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { fim(); return responder({ texto: 'Libere o microfone para eu ouvir, ou escreva o pedido.' }); }
     const g = new MediaRecorder(st), ps = [], ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), bf = new Uint8Array(an.fftSize); ctx.createMediaStreamSource(st).connect(an); let quieto = 0, falou = false, n = 0;
     const olho = setInterval(() => { an.getByteTimeDomainData(bf); const v = Math.max(...bf) - 128; rosto.nivel(v / 60); if (v > 14) { falou = true; quieto = 0; } else quieto++; if (++n > 90 || (falou && quieto > 11)) parar?.(); }, 100);
     g.ondataavailable = (e) => ps.push(e.data); g.onstop = async () => { clearInterval(olho); st.getTracks().forEach((t) => t.stop()); ctx.close(); fim(); if (!falou) return responder({ texto: 'Não ouvi nada. Tente de novo.' }); try { const som = new Blob(ps, { type: g.mimeType }), palpite = quemVale() ? resumoDe(som).then(palpitar) : null; palpite?.catch(() => {}); const r = await api('POST', '/api/voz', som, g.mimeType); r.frase ? dizer(r.frase, false, palpite) : responder({ texto: 'Não entendi o áudio. Tente de novo.' }); } catch (e) { responder({ texto: e.message }); } };
@@ -391,23 +409,23 @@ async function ouvir() {
     r.onresult = (e) => { ok = true; solta(); dizer(e.results[0][0].transcript, false, palpite); }; r.onerror = (e) => { erroVoz = e.error; if (e.error === 'not-allowed') { ok = true; responder({ texto: 'Libere o microfone para eu ouvir, ou escreva o pedido.' }); } }; r.onend = () => { clearTimeout(lim); solta(); fim(); if (!ok) { responder({ texto: 'Não ouvi. Toque no campo e use o microfone do teclado, se preferir.' }); } };
     try { r.start(); rosto.ouvir(); m.classList.add('ouvindo'); parar = () => r.stop(); return; } catch { solta(); fim(); }
   }
-  $('#frase').focus(); responder({ texto: 'Escreva aqui, ou use o microfone do teclado do celular.' });
+  fim(); $('#frase').focus(); responder({ texto: 'Escreva aqui, ou use o microfone do teclado do celular.' });
 }
 
 // ------------------------------------------------------------------ toques
 const tentar = async (fn) => { try { await fn(); } catch (e) { responder({ texto: e.message }); } };
 const A = {
-  entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { clearTimeout(falaT); fala.hidden = true; vestirRosto({}); rosto.calar(); calarVoz(); if (escuta?.ligada) escuta.voltar(false); /* fechar cala a fala, não a escuta */ },
+  entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fechou++; conversaMic = false; clearTimeout(falaT); fala.hidden = true; vestirRosto({}); rosto.calar(); calarVoz(); escuta?.encerrar(); /* fechar cala a fala e acaba a conversa; a espera pelo nome continua */ },
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
-  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
+  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; conversaMic = false; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
   cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenatv: (d) => void cenaNaTv(d.v), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
   galeria: async () => { abrirFolha('Objetos de bolinhas', '<div id="galeria"><p class="fraca">Abrindo...</p></div>'); const { abrirGaleria } = await import('/galeria.js'); await abrirGaleria($('#galeria')); },
   quemnovo: formQuem, quemgrava: (d, el) => dados.quemGrava?.(el),
   voztestar: () => { liberarSom(); falarAlto(`Oi, ${E.eu.nome}. É assim que eu vou falar com você.`); },
   tema: (d) => { const v = d.v ?? (escuro() ? 'claro' : 'escuro'); guarda.por(v); porTema(v); rosto.acorda(); mostrar(); },
-  ouvido: () => { if (escuta?.ligada) { escuta.parar(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta. O melhor é deixar um computador ou tablet na sala.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },
-  ouvidoliga: () => { folha.close(); ligarEscuta(); }, ouvidosom: () => sinal(),
-  confirmar: async (d) => { fala.hidden = true; const r = await api('POST', '/api/confirmar', { id: d.v }); aplicar(r); responder(r); E = await api('GET', '/api/inicio'); mostrar(); }, dizer: (d) => dizer(d.v), periodo: (d) => { periodo = d.v; mostrar(); }, cam: (d) => { camAtual = d.v; mostrar(); }, gravacoes,
+  ouvido: () => { if (escuta?.ligada) { pararEscuta(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><p>${continua() ? `Depois da resposta, continue falando sem repetir o nome. ${janelaDe()} segundos de silêncio, "obrigado" ou "só isso" encerram a conversa.` : 'A cada pedido, diga o nome de novo. Para conversar sem repetir, ligue isso em Ajustes, Voz.'}</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta e acesa. Volta sozinha quando você abrir o app; toque de novo neste botão para desligar.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },
+  ouvidoliga: () => { folha.close(); ligarEscuta(); }, ouvidovolta: () => ligarEscuta(), ouvidosom: () => sinal(),
+  confirmar: async (d) => { fala.hidden = true; const r = await api('POST', '/api/confirmar', { id: d.v }); aplicar(r); responder({ ...r, segue: true }); E = await api('GET', '/api/inicio'); mostrar(); }, dizer: (d) => dizer(d.v), periodo: (d) => { periodo = d.v; mostrar(); }, cam: (d) => { camAtual = d.v; mostrar(); }, gravacoes,
   ver: (d) => { const g = dados.grav.find((x) => x.id === d.v); abrirFolha(new Date(g.inicio).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), `<video controls autoplay playsinline muted src="/api/camera/video?id=${g.id}"></video>${E.eu.pode.apagar_gravacao ? `<button class="bt perigo cheio" style="margin-top:14px" data-a="delgrav" data-v="${g.id}">Apagar gravação</button>` : ''}`); },
   delgrav: async (d, el) => { if (!certeza(el)) return; await api('POST', '/api/camera/apagar', { id: d.v }); folha.close(); gravacoes(); },
   novo: (d) => formAparelho(null, d.v), editar: (d) => formAparelho(E.aparelhos.find((x) => x.id === d.v)), delap: async (d, el) => { if (!certeza(el)) return; await api('POST', '/api/aparelhos/apagar', { id: d.v }); folha.close(); E = await api('GET', '/api/inicio'); mostrar(); },
@@ -435,7 +453,7 @@ const A = {
       + `<h2>Falhas desde que ligou</h2>${d.erros.length ? lista(d.erros.map((e) => li(`${e.area}: ${e.codigo}`, `${e.vezes > 1 ? `${e.vezes} vezes, ` : ''}${quando(e.em)}`))) : '<p class="fraca">Nenhuma.</p>'}`);
   },
   atividade: async () => { const l = await api('GET', '/api/auditoria'), R = { confirmado: 'feito', enviado: 'sem confirmação', falhou: 'falhou', negado: 'negado', feito: 'feito' }; abrirFolha('Quem fez o quê', `<ul class="lista">${l.map((x) => `<li><div><b>${esc(x.nome)}</b> ${esc(x.oque)}${x.n > 1 ? ` (${x.n} vezes)` : ''}<br><span class="fraca mini">${new Date(x.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, ${esc(x.origem)}</span></div><span class="mini ${x.resultado === 'negado' || x.resultado === 'falhou' ? 'erro' : 'fraca'}">${esc(R[x.resultado] || x.resultado)}</span></li>`).join('')}</ul>`); },
-  sair: async () => { quemFala = quemAntes = null; await api('POST', '/api/sair'); escuta?.parar(); E = null; aba = 'casa'; telaEntrar(); },
+  sair: async () => { quemFala = quemAntes = null; await api('POST', '/api/sair'); pararEscuta(); E = null; aba = 'casa'; telaEntrar(); },
 };
 function entrarNoPalco() { document.body.classList.add('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('x'); b.setAttribute('aria-label', 'Sair da tela cheia'); }
 function sairDoPalco() { fecharCena(); document.body.classList.remove('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('cheia'); b.setAttribute('aria-label', 'Tela cheia'); }
@@ -444,7 +462,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') sairDoPalc
 function certeza(el) { if (el.dataset.certo) return true; const t = el.textContent; el.dataset.certo = '1'; el.textContent = 'Toque de novo para confirmar'; setTimeout(() => { delete el.dataset.certo; if (el.isConnected) el.textContent = t; }, 4000); return false; }
 document.addEventListener('click', (ev) => { const el = ev.target.closest('[data-a]'); if (el) tentar(async () => A[el.dataset.a]?.(el.dataset, el)); else if (ev.target === folha) folha.close(); });
 folha.addEventListener('close', () => { if (folha.contains(fala)) document.body.append(fala); if (aba === 'casa' && E) telaCasa(); });
-doca.addEventListener('submit', (e) => { e.preventDefault(); porVoz = false; dizer($('#frase').value); $('#frase').blur(); });
+doca.addEventListener('submit', (e) => { e.preventDefault(); porVoz = conversaMic = false; dizer($('#frase').value); $('#frase').blur(); });
 $('#frase').addEventListener('input', (e) => { $('#mic').innerHTML = ic(e.target.value ? 'envia' : 'mic'); $('#mic').setAttribute('aria-label', e.target.value ? 'Enviar' : 'Falar'); });
 $('#mic').addEventListener('click', () => { if ($('#frase').value) doca.requestSubmit(); else tentar(ouvir); });
 setInterval(atualizar, 15000); document.addEventListener('visibilitychange', atualizar);

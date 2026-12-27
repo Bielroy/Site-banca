@@ -12,7 +12,7 @@
     "convite-dono": "node --disable-warning=ExperimentalWarning servidor/convite-dono.js",
     "testar-camera": "node --disable-warning=ExperimentalWarning servidor/testar-camera.js",
     "restaurar": "node --disable-warning=ExperimentalWarning servidor/restaurar.js",
-    "test": "node --disable-warning=ExperimentalWarning --test testes/seguranca.test.js testes/casa.test.js testes/revisao.test.js testes/tv.test.js testes/habitos.test.js testes/contexto.test.js testes/cenas.test.js testes/uma-vez.test.js testes/firmeza.test.js testes/banco.test.js testes/conversas.test.js testes/ia.test.js testes/camera.test.js testes/gravador.test.js testes/diagnostico.test.js testes/cena-tv.test.js testes/acesso.test.js testes/social.test.js testes/agentes.test.js testes/tarefas.test.js testes/clima.test.js testes/rosto.test.js testes/semelhanca.test.js testes/pesquisa.test.js testes/roteador.test.js testes/quem.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test testes/seguranca.test.js testes/casa.test.js testes/revisao.test.js testes/tv.test.js testes/habitos.test.js testes/contexto.test.js testes/cenas.test.js testes/uma-vez.test.js testes/firmeza.test.js testes/banco.test.js testes/conversas.test.js testes/ia.test.js testes/camera.test.js testes/gravador.test.js testes/diagnostico.test.js testes/cena-tv.test.js testes/acesso.test.js testes/social.test.js testes/agentes.test.js testes/tarefas.test.js testes/clima.test.js testes/rosto.test.js testes/semelhanca.test.js testes/pesquisa.test.js testes/roteador.test.js testes/quem.test.js testes/escuta.test.js"
   },
   "dependencies": { "ws": "^8.18.0" }
 }
