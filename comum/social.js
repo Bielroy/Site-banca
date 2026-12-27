@@ -22,7 +22,7 @@ const TIPOS = [
   ['ajuda', new RegExp(`^(me )?(ajuda|ajude|ajudar)( ai)?$|^(o que|oque|que|com o que) (e que |que )?(${VC} )?(ja )?(sabe|consegue|pode|faz)( me)?( fazer| ajudar)?$|^(o que|oque) (eu )?(posso|da pra|da para|consigo) (te |lhe )?(pedir|falar|dizer|perguntar|fazer)( (pra|para|com) ${VC}| aqui)?$|^como ${VC} (pode me ajudar|funciona)$|^(quais (sao )?)(os )?(seus )?comandos$`)],
   ['hora', /^(me )?((diz|diga|fala|fale) )?(que horas (sao|e|eh)|que horas|(as )?horas|qual (e )?(a )?hora|hora certa|sabe que horas sao|(voce )?tem horas)( agora| ai)?$/],
   ['dia', /^(me )?((diz|diga|fala|fale) )?(que dia (e|eh)( hoje)?|hoje e que dia|que dia (da semana|do mes) (e|eh)( hoje)?|(em )?que dia (nos )?estamos|qual (e )?(a )?data( de hoje)?|(qual (e )?)?(o )?dia de hoje|que data (e|eh)( hoje)?)$/],
-  ['presente', new RegExp(`^(${VC} )?(ta|esta) (ai|me ouvindo|ouvindo|acordad[oa]|funcionando)$|^(ta|esta) me (ouvindo|escutando)$|^teste( teste)*$`)],
+  ['presente', new RegExp(`^(${VC} )?(ta|esta) (ai|me ouvindo|me escutando|ouvindo|acordad[oa]|funcionando)$|^(ta|esta) me (ouvindo|escutando)$|^teste( teste)*$`)],
 ];
 const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 /** Uma das respostas, sem repetir a última. */

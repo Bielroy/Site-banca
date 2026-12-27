@@ -34,6 +34,11 @@ export function numero(t) {
 const DESLIGAR = /\b(desliga|desligar|desligue|desligando|apaga|apagar|apague)\b/;
 const LIGAR = /\b(liga|ligar|ligue|acende|acender|acenda)\b/;
 const VERBO = /\b(desliga\w*|desligue|liga|ligar|ligue|apaga\w*|apague|acend\w+|bota\w*|bote|coloca\w*|coloque|poe|ponha|aumenta\w*|aumente|abaixa\w*|abaixe|diminu\w+|sobe|baixa|abre|abrir|abra|toca|tocar|toque|pausa\w*|pause|muda\w*|mude|deixa|mostra\w*|mostre|silencia\w*|projet\w+|exib\w+|tira|tirar|tire)\b/;
+// Tudo o que transforma ordem em "não faça". "sem vento" e "para de gravar" são pedidos de verdade e ficam de fora.
+export const NEGACAO = /\b(nao|nunca|nem|jamais|evita|evite|evitar|de jeito nenhum|de forma alguma|de modo algum|nada de|par[ae] (?:de|com) (?!grava|mostra)|num (?=(?:e|eh|quer\w*|precis\w+|pode|lig\w+|deslig\w+|apag\w+|acend\w+|mex\w+|abr\w+|bot\w+|coloc\w+|aument\w+|abaix\w+|abaixe|tir\w+|faz)\b)|sem (?=(?:lig|deslig|apag|acend|mex|abr|aument|abaix)\w*\b)|deixa (?:o|a|os|as) [a-z ]+? (?:quiet[oa]s?|em paz|como esta|como ta))\b/;
+// O que pode acompanhar "desliga ele", "aumenta mais um pouco". Sobrou outra palavra ("liga pra minha mãe")? Então não é sobre o último aparelho.
+const JUNTO = /\b(el[ea]s?|dele|dela|nele|nela|iss?o|esse|essa|aquel[ea]|aquilo|mais|menos|um|uma|pouco|pouquinho|tantinho|bem|de|novo|outra|vez|agora|ja|logo|la|aqui|tambem|o|a|os|as|em|no|na|do|da|pra|para|por|favor|ate|e|volume|som|mudo|temperatura|graus?|vento|modo|frio|gelar|quente|aquecer|seco|desumidificar|automatico|auto|baix\w+|alt[oa]|fraco|forte|medio|minimo|maximo|wind ?free|sem|you ?tube|netflix|spotify|prime|video|amazon|disney|plus|continua|despausa|play|pode|quero|queria|voce|eu|rapido|entao|\d+|um|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\b/g;
+const sobra = (t) => t.replace(new RegExp(VERBO.source, 'g'), ' ').replace(JUNTO, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 /** Tira o nome da frase ouvida: "ô Jarvis, liga a TV" vira "liga a tv". null = não chamaram. */
 const OUVIDO = { jarvis: ['jarvez', 'djarves', 'jarvas', 'charvis', 'jarbis', 'jarvys', 'javes'] };
 const dist1 = (a, b) => { if (a === b) return true; if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false; let i = 0; while (a[i] === b[i]) i++; const [x, y] = [a.slice(i), b.slice(i)]; return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1); };
@@ -131,7 +136,7 @@ export function entender(frase, aparelhos, ctx = {}) {
   // "desliga o ar... não, a TV": troca o alvo e mantém o verbo
   const corr = t.match(/^(.*?\b[a-z]+\b)\b.*?,? nao,? (?:e )?((?:o|a|os|as) .+)$/);
   if (corr && VERBO.test(corr[1]) && !VERBO.test(corr[2]) && !/^nao\b/.test(t)) t = `${t.match(VERBO)[0]} ${corr[2]}`;
-  else if (/\b(nao|nunca|nem)\b/.test(t)) {
+  else if (NEGACAO.test(t = t.replace(/\bpar[ae] de tocar\b/, 'pausa'))) {
     return VERBO.test(t) ? { tipo: 'nada', texto: 'Certo, não mexi em nada.' } : { tipo: 'nao_entendi' };
   }
 
@@ -157,7 +162,8 @@ export function entender(frase, aparelhos, ctx = {}) {
   if (/\b(quando|toda vez|sempre que|se eu)\b/.test(t)) return { tipo: 'nao_entendi', motivo: 'rotina' };
   if (/\b(ta|esta|estao|tao|ficou|sera que)\b/.test(t) && !/\b(liga|desliga|ligue|desligue)\b/.test(t)) {
     const a = acharAparelhos(t, aparelhos, ctx);
-    if (a.achados.length && a.tipo) return { tipo: 'consulta', sobre: 'estado', ids: a.achados.map((x) => x.id) };
+    const solto = a.peloContexto && !/\b(ele|ela|isso|esse|essa|ligad[oa]|desligad[oa]|funcionando|graus)\b/.test(t); // "a pia tá vazando" não é sobre o último aparelho
+    if (a.achados.length && a.tipo && !solto) return { tipo: 'consulta', sobre: 'estado', ids: a.achados.map((x) => x.id) };
     const ar = aparelhos.filter((x) => x.tipo === 'ar');
     if (/\b(calor|quente|abafado)\b/.test(t) && ar.length) return pergunta('Quer que eu ligue o ar?', ar.map((x) => `Liga ${x.nome}`));
   }
@@ -195,7 +201,8 @@ export function entender(frase, aparelhos, ctx = {}) {
     return { tipo: 'nao_entendi' };
   }
 
-  const { achados, tipo, comodo } = acharAparelhos(t, aparelhos, ctx);
+  const { achados, tipo, comodo, peloContexto } = acharAparelhos(t, aparelhos, ctx);
+  if (peloContexto && sobra(t)) return { tipo: 'nao_entendi' };
   const temVerbo = VERBO.test(t) || /^mais um pouco$/.test(t);
   if (!achados.length) {
     if (temVerbo && comodo) {
