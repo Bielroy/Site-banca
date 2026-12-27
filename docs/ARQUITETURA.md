@@ -15,6 +15,7 @@ celular ──(Tailscale, criptografado)──> central no computador de casa
 |---|---|
 | Sem API da SmartThings | Virou paga (US$ 4,99/mês) em 15/12/2026, e a lista de países divulgada pela imprensa não inclui o Brasil |
 | Central dentro de casa | A nuvem não alcança TV nem câmera atrás do roteador |
+| Semelhança por conta (TF-IDF), não modelo de IA | Cabe num celular antigo, não baixa nada e dá para explicar cada palpite |
 | Home Assistant por baixo, não por cima | Ele fala com centenas de marcas; pessoas, permissões e conversa ficam aqui |
 | Regras locais antes da IA | Rápido, grátis e funciona sem internet para o que é da rede de casa |
 | Microsoft JARVIS não serviu | É da Microsoft, liga modelos de IA entre si e não controla casa |

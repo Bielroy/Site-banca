@@ -1,5 +1,9 @@
 // Faz de conta do servidor, dentro do navegador: mesmas regras de permissão e de linguagem, aparelhos simulados.
 import { decidir, pode, podeVerAparelho, PAPEIS, ACOES } from './comum/politica.js';
+import { adivinhar } from './comum/semelhanca.js';
+import { INTENCOES } from './comum/exemplos.js';
+import { serve, frasesDe } from './comum/palpite.js';
+import { conta } from './comum/conta.js';
 import { falar, depoisDoNome, escolher, rotinaDaFrase } from './comum/entender.js';
 import { interpretar, lembrar, sugerir } from './comum/contexto.js';
 import { acharCena, pedeCena, SEI_DE_COR } from './comum/cenas.js';
@@ -50,6 +54,7 @@ function responderA(frase) {
     const ch = chamado(frase); if (ch && !ch.resto && ch.id !== 'casa') { const a = agente(ch.id); return { texto: a.exigeIA ? faltaIA(a) : a.apresenta, ag: a.id, humor: a.exigeIA ? 'atento' : 'feliz', sugestoes: a.exemplos }; }
     const oi = social(frase, { nome: S.nome, pessoa: S.eu.nome, ultima: S.mem.ultimaFala }); if (oi) { S.mem.ultimaFala = oi.texto; return { texto: oi.texto, humor: oi.humor, ...(oi.sobre === 'ajuda' ? { sugestoes: exemplos(listar(), {}) } : {}) }; }
     frase = semSaudacao(frase, S.nome); if (perguntaTempo(frase)) return { texto: 'Na versão instalada eu respondo com a previsão da sua cidade. Na demonstração não consulto nada fora daqui.', ag: 'meteorologista', forma: 'nuvem' };
+    const n = conta(frase); if (n) return { texto: n.texto };
     if (soTraduz(frase)) return { texto: faltaIA(agente('tradutor')), ag: 'tradutor', humor: 'atento' };
   }
   const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena, ag: 'cozinha' }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
@@ -64,6 +69,8 @@ function responderA(frase) {
   if (e.sobre === 'estado') return { texto: e.ids.map((i) => { const a = ap(i), s = a.estado; return `${a.nome}: ${a.tipo === 'geladeira' ? `porta ${s.porta}, ${s.temperatura} graus` : a.tipo === 'camera' ? (s.gravando ? 'gravando' : 'pausada') : s.ligado ? 'ligado' : 'desligado'}.`; }).join(' ') };
   if (pedeCena(frase)) return { texto: `Na demonstração eu sei: ${SEI_DE_COR.join(', ')}. Outras receitas pedem a IA ligada.` };
   const a = agente(porAssunto(frase) || 'casa'); if (a.exigeIA) return { texto: faltaIA(a), ag: a.id, humor: 'atento', sugestoes: a.exemplos };
+  const p = adivinhar(frase, { serve: (id) => serve(id, aps, S.eu) }), x = p.nivel !== 'nada' && INTENCOES[p.id]; if (x?.respostas && p.nota >= 0.6) return { texto: x.respostas[Math.floor(Math.random() * x.respostas.length)], humor: x.humor }; if (x?.naoFaz && p.nota >= 0.55) return { texto: x.naoFaz, humor: 'atento' };
+  const op = x?.diz ? frasesDe(p.id, frase, aps) : []; if (op.length) { S.ctx.opcoes = op; S.ctx.pendente = op.length === 1 ? op[0] : null; return { texto: op.length > 1 ? 'Você quis dizer alguma destas?' : `Você quis dizer "${op[0]}"?`, opcoes: op }; }
   return { texto: 'Esse vai para a IA, que fica desligada na demonstração. Tente "liga a TV" ou "bota o ar do quarto em 21".', humor: 'duvida', sugestoes: exemplos(listar(), {}) };
 }
 const passoTv = ({ passo, tempo }) => { const p = tempo && S.cena.cena.passos[tempo.passo]; Object.assign(S.cena, { i: passo, tempo: p ? { nome: p.texto, fim: Date.now() + tempo.falta } : null }); };

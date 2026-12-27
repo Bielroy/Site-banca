@@ -6,12 +6,14 @@ Seu Jarvis de casa, que aprende os costumes e sugere rotinas: aparelhos, convers
 - Instalar de verdade: [docs/INSTALAR.md](docs/INSTALAR.md)
 - Como foi pensado: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 - Agentes (Cozinha, Meteorologista, Tradutor...): [docs/AGENTES.md](docs/AGENTES.md)
+- Como ela entende o que você fala, e a pesquisa: [docs/ENTENDER.md](docs/ENTENDER.md)
 - Segurança: [docs/SEGURANCA.md](docs/SEGURANCA.md)
 - Testes: `npm test` (o da câmera precisa do ffmpeg)
 
 | Pasta | O que tem |
 |---|---|
 | `comum/` | Regras de permissão, catálogo de modelos e entendimento das frases |
+| `comum/exemplos.js` | O que a central reconhece por semelhança. É aqui que se ensina um jeito novo de falar |
 | `servidor/` | Login, cofre, aparelhos, câmera, IA e nuvem |
 | `servidor/conexoes/` | Um arquivo por tipo de conexão. Marca nova entra aqui |
 | `web/` | O app do celular |

@@ -18,7 +18,7 @@ A central tem um cérebro só. Os agentes são **fichas**: cada uma diz o papel,
 - **"Quais agentes você tem?"** mostra a lista.
 - **"Continua de onde paramos"** retoma o que ficou pela metade: um pedido que falhou por falta de internet ou de cota, ou uma receita que você fechou. Vale por 24 horas. Pedido retomado não liga nem desliga nada sem um toque seu.
 
-Conversa simples não precisa de IA: "oi", "bom dia", "tudo bem?", "obrigado", "tchau", "quem é você", "o que você sabe fazer", "que horas são", "que dia é hoje". Se você tiver uma rotina com a frase "boa noite", a rotina vence.
+Conversa simples não precisa de IA: "oi", "bom dia", "tudo bem?", "obrigado", "tchau", "quem é você", "o que você sabe fazer", "que horas são", "que dia é hoje". Se você tiver uma rotina com a frase "boa noite", a rotina vence. Falando de outro jeito, a central tenta adivinhar e pergunta: veja [ENTENDER.md](ENTENDER.md).
 
 ## Previsão do tempo
 
