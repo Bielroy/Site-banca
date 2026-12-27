@@ -1,9 +1,13 @@
+import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export function abrirBanco(arquivo) {
-  const db = new DatabaseSync(arquivo);
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
-  CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+/**
+ * Migrações em ordem: a posição na lista é a versão do banco (PRAGMA user_version).
+ * Para mudar uma tabela, ACRESCENTE uma função no fim; nunca edite nem reordene as que já saíram. Só some coisas (tabela ou coluna nova).
+ */
+export const MIGRACOES = [
+  // 1: o banco de antes de existir versão. Só cria o que falta, então serve para casa nova e para casa antiga.
+  (db) => db.exec(`CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS pessoas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, papel TEXT NOT NULL, camera INTEGER DEFAULT 0, vence INTEGER, removida INTEGER DEFAULT 0, criada INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS passkeys (cred TEXT PRIMARY KEY, pessoa TEXT NOT NULL REFERENCES pessoas(id), jwk TEXT NOT NULL, alg INTEGER NOT NULL, contador INTEGER NOT NULL, criada INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS desafios (hash TEXT PRIMARY KEY, em INTEGER NOT NULL);
@@ -26,13 +30,57 @@ export function abrirBanco(arquivo) {
   CREATE INDEX IF NOT EXISTS i_grav ON gravacoes(aparelho, inicio);
   -- A trilha só cresce: nem a própria central edita. Só a limpeza por idade apaga.
   CREATE TRIGGER IF NOT EXISTS aud_sem_editar BEFORE UPDATE ON auditoria BEGIN SELECT RAISE(ABORT,'auditoria não se edita'); END;
-  CREATE TRIGGER IF NOT EXISTS aud_sem_apagar BEFORE DELETE ON auditoria WHEN old.em > (CAST(strftime('%s','now') AS INTEGER)-180*86400)*1000 BEGIN SELECT RAISE(ABORT,'auditoria recente não se apaga'); END;`);
+  CREATE TRIGGER IF NOT EXISTS aud_sem_apagar BEFORE DELETE ON auditoria WHEN old.em > (CAST(strftime('%s','now') AS INTEGER)-180*86400)*1000 BEGIN SELECT RAISE(ABORT,'auditoria recente não se apaga'); END;`),
+];
+
+/** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */
+export function conferirBanco(arquivo) {
+  const db = new DatabaseSync(arquivo, { readOnly: true });
+  try {
+    const r = db.prepare('PRAGMA quick_check(1)').get(); if (r?.quick_check !== 'ok') throw new Error('O banco está danificado.');
+    if (db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name IN ('ajustes','pessoas','aparelhos')").get().n !== 3) throw new Error('Esse arquivo não é o banco da central.');
+    return db.prepare('PRAGMA user_version').get().user_version;
+  } finally { db.close(); }
+}
+
+function migrar(db, arquivo, migracoes) {
+  const versao = () => db.prepare('PRAGMA user_version').get().user_version, soltas = () => db.prepare('PRAGMA foreign_key_check').all().length, alvo = migracoes.length;
+  if (versao() > alvo) throw new Error('O banco é de uma versão mais nova da central. Atualize o programa (git pull) antes de ligar.');
+  if (versao() === alvo) return;
+  if (db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table'").get().n) { // casa que já existe: cópia conferida antes de mexer
+    const copia = `${arquivo}.antes-v${alvo}`, tmp = `${copia}.tmp`; fs.rmSync(tmp, { force: true });
+    try { db.prepare('VACUUM INTO ?').run(tmp); fs.chmodSync(tmp, 0o600); conferirBanco(tmp); fs.renameSync(tmp, copia); } finally { fs.rmSync(tmp, { force: true }); }
+  }
+  db.exec('PRAGMA foreign_keys=OFF'); // refazer uma tabela com isto ligado apagaria em cascata o que depende dela
+  try {
+    for (let v = versao(); v < alvo; v++) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (versao() === v) { // outro processo pode ter migrado enquanto este esperava
+          const antes = soltas(); migracoes[v](db); if (soltas() > antes) throw new Error(`A migração ${v + 1} deixaria referência quebrada.`);
+          db.exec(`PRAGMA user_version=${v + 1}`);
+        }
+        db.exec('COMMIT');
+      } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+    }
+  } finally { db.exec('PRAGMA foreign_keys=ON'); }
+}
+
+export function abrirBanco(arquivo, { migracoes = MIGRACOES } = {}) {
+  const db = new DatabaseSync(arquivo);
+  try { db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON'); migrar(db, arquivo, migracoes); } catch (e) { db.close(); throw e; }
   const cache = new Map();
   const st = (sql) => { if (!cache.has(sql)) cache.set(sql, db.prepare(sql)); return cache.get(sql); };
   return {
     um: (sql, ...p) => st(sql).get(...p), todos: (sql, ...p) => st(sql).all(...p), rodar: (sql, ...p) => st(sql).run(...p),
     ajuste: (k, padrao = null) => { const r = st('SELECT valor FROM ajustes WHERE chave=?').get(k); return r ? JSON.parse(r.valor) : padrao; },
     ajustar: (k, v) => st('INSERT INTO ajustes VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor').run(k, JSON.stringify(v)),
+    /** Tudo ou nada. Só para passos síncronos: esperar algo aqui dentro misturaria pedidos de outras pessoas na mesma transação. */
+    transacao(fn) {
+      if (db.isTransaction) return fn(); // já está dentro de uma
+      db.exec('BEGIN IMMEDIATE');
+      try { const r = fn(); if (typeof r?.then === 'function') throw new Error('Transação não pode esperar.'); db.exec('COMMIT'); return r; } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+    },
     fechar: () => db.close(),
   };
 }

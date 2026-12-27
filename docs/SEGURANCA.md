@@ -39,7 +39,15 @@
 
 ## Cópia de segurança
 
-Uma por dia, cifrada, em `dados/copias` (14 dias) e na nuvem, se ligada. Para restaurar, com a central desligada: `npm run restaurar -- dados/copias/casa-AAAA-MM-DD.enc`.
+Uma por dia, cifrada, em `dados/copias` (14 dias) e na nuvem, se ligada. A cópia só vale depois de reaberta e conferida; uma que ficou pela metade é refeita.
+
+Para restaurar:
+
+1. Desligue a central. No Termux: `bash termux/ligar.sh parar`. Com ela ligada, a restauração é recusada.
+2. `npm run restaurar -- dados/copias/casa-AAAA-MM-DD.enc`
+3. Ligue de novo: `npm start` ou `bash termux/ligar.sh`.
+
+O banco que estava em uso não é apagado: fica em `dados/casa.db.antes-...`. Quando uma atualização muda o formato do banco, a central também guarda antes uma cópia em `dados/casa.db.antes-vN`. Esses arquivos não são cifrados e contêm os dados daquele momento: apague-os quando tiver certeza de que está tudo certo.
 
 ## Revisão
 

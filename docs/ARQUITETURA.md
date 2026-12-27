@@ -29,6 +29,10 @@ celular ──(Tailscale, criptografado)──> central no computador de casa
 
 É estatística simples, não um modelo de IA treinado do zero: uma casa gera dados de menos para isso, e assim roda até num Raspberry e dá para explicar cada sugestão.
 
+## Banco
+
+As tabelas mudam por uma lista de migrações em `servidor/banco.js`, cada uma numa transação e com cópia antes. Para mudar uma tabela, acrescente uma migração no fim; nunca edite as que já saíram. Vários passos que só fazem sentido juntos vão em `db.transacao`.
+
 ## Próximos passos
 
 1. Testar com os aparelhos de verdade.

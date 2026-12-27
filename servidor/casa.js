@@ -193,7 +193,14 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   return {
     demo, pedir, confirmar, auditar, aparelho, todos, lerEstado, lerTudo, energia, salvarAparelho, salvarRotina, rotinas, relogio, estados,
     listar: (pessoa) => todos().filter((a) => podeVerAparelho(pessoa, a)).map((a) => visivel(a, pessoa)),
-    removerAparelho(aid) { const ap = aparelho(aid); if (!ap) throw erro(404, 'Aparelho não encontrado.'); projecao?.tirar(aid); cameras?.parar(aid); db.rodar('UPDATE gravacoes SET chave=NULL WHERE aparelho=?', aid); db.rodar('DELETE FROM consumo WHERE aparelho=?', aid); db.rodar('DELETE FROM aparelhos WHERE id=?', aid); estados.delete(aid); for (const r of rotinas()) { const f = r.acoes.filter((x) => x.aparelhoId !== aid); if (f.length !== r.acoes.length) f.length ? db.rodar('UPDATE rotinas SET acoes=? WHERE id=?', JSON.stringify(f), r.id) : db.rodar('DELETE FROM rotinas WHERE id=?', r.id); } return ap; },
+    removerAparelho(aid) {
+      const ap = aparelho(aid); if (!ap) throw erro(404, 'Aparelho não encontrado.');
+      db.transacao(() => {
+        db.rodar('UPDATE gravacoes SET chave=NULL WHERE aparelho=?', aid); db.rodar('DELETE FROM consumo WHERE aparelho=?', aid); db.rodar('DELETE FROM aparelhos WHERE id=?', aid);
+        for (const r of rotinas()) { const f = r.acoes.filter((x) => x.aparelhoId !== aid); if (f.length !== r.acoes.length) f.length ? db.rodar('UPDATE rotinas SET acoes=? WHERE id=?', JSON.stringify(f), r.id) : db.rodar('DELETE FROM rotinas WHERE id=?', r.id); }
+      });
+      projecao?.tirar(aid); cameras?.parar(aid); estados.delete(aid); return ap;
+    },
     agendar, pedirAgenda({ pessoa, sessao, minutos, itens, emGrupo }) {
       if (!emGrupo && itens.length <= 3) { agendar(pessoa, minutos, itens); return { texto: `Combinado: daqui a ${minutos} minutos.` }; }
       if (!sessao) return { texto: 'Isso só dá para fazer pelo app, confirmando na tela.' };

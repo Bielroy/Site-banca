@@ -65,7 +65,7 @@ export function criarHabitos({ db, env = process.env, url = 'https://api.anthrop
     if (!['aceitar', 'recusar'].includes(resposta)) throw erro(400, 'Resposta estranha.');
     const f = achar(pessoa, qual); if (!f) throw erro(404, 'Essa sugestão já não vale.'); f(resposta); return { ok: true };
   }
-  function esquecer() { for (const t of ['eventos', 'observado', 'habitos_respostas', 'dicas']) db.rodar(`DELETE FROM ${t}`); sumidos.clear(); cache = null; }
+  function esquecer() { db.transacao(() => { for (const t of ['eventos', 'observado', 'habitos_respostas', 'dicas']) db.rodar(`DELETE FROM ${t}`); }); sumidos.clear(); cache = null; }
 
   function frase(pessoa) {
     const v = ver(pessoa); if (!v.ligado) return 'O aprendizado está desligado nos Ajustes.';

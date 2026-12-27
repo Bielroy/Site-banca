@@ -37,16 +37,18 @@ export function criarContas({ db, cofre, origem }) {
       const c = convite(codigo);
       const novoNome = c.pessoa ? null : texto(nome, 40, 'O nome'); // antes de gastar o convite
       const k = verificarCadastro({ resposta, segredo: cofre.segredoHmac, uid: c.hash.slice(0, 24), origens: [origem], rpId });
-      // Marca como usado ANTES de criar: dois toques ao mesmo tempo não viram duas pessoas.
-      if (!db.rodar('UPDATE convites SET usado=? WHERE hash=? AND usado IS NULL', Date.now(), c.hash).changes) throw erro(400, 'Convite já usado.');
-      let p = c.pessoa ? pessoa(c.pessoa) : null;
-      if (!p) {
-        const pid = id();
-        db.rodar('INSERT INTO pessoas (id,nome,papel,camera,vence,criada) VALUES (?,?,?,?,?,?)', pid, novoNome, c.papel, c.camera, c.dias ? Date.now() + c.dias * DIA : null, Date.now());
-        p = pessoa(pid);
-      } else for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, p.id); // celular perdido: o acesso antigo cai
-      db.rodar('INSERT INTO passkeys VALUES (?,?,?,?,?,?)', k.credId, p.id, JSON.stringify(k.jwk), k.alg, k.contador, Date.now());
-      return { pessoa: p, ...abrirSessao(p, aparelho) };
+      // Marca como usado ANTES de criar: dois toques ao mesmo tempo não viram duas pessoas. Se algo falhar, nada fica pela metade.
+      return db.transacao(() => {
+        if (!db.rodar('UPDATE convites SET usado=? WHERE hash=? AND usado IS NULL', Date.now(), c.hash).changes) throw erro(400, 'Convite já usado.');
+        let p = c.pessoa ? pessoa(c.pessoa) : null;
+        if (!p) {
+          const pid = id();
+          db.rodar('INSERT INTO pessoas (id,nome,papel,camera,vence,criada) VALUES (?,?,?,?,?,?)', pid, novoNome, c.papel, c.camera, c.dias ? Date.now() + c.dias * DIA : null, Date.now());
+          p = pessoa(pid);
+        } else for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, p.id); // celular perdido: o acesso antigo cai
+        db.rodar('INSERT INTO passkeys VALUES (?,?,?,?,?,?)', k.credId, p.id, JSON.stringify(k.jwk), k.alg, k.contador, Date.now());
+        return { pessoa: p, ...abrirSessao(p, aparelho) };
+      });
     },
     desafioEntrada: () => ({ desafio: novoDesafio(cofre.segredoHmac, 'entrada'), rpId }),
     entrar({ resposta, aparelho, sessao = null }) {
@@ -75,10 +77,12 @@ export function criarContas({ db, cofre, origem }) {
     remover(pid) {
       const p = pessoa(pid); if (!p || p.removida) throw erro(404, 'Pessoa não encontrada.');
       if (p.papel === 'dono' && donos() < 2) throw erro(400, 'A casa precisa de pelo menos um dono.');
-      db.rodar('UPDATE pessoas SET removida=1 WHERE id=?', pid);
-      for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
-      db.rodar('DELETE FROM convites WHERE usado IS NULL AND (criado_por=? OR pessoa=?)', pid, pid); // senão voltaria por um convite guardado
-      db.rodar('UPDATE rotinas SET ativa=0 WHERE pessoa=?', pid); db.rodar('DELETE FROM agenda WHERE pessoa=?', pid);
+      db.transacao(() => {
+        db.rodar('UPDATE pessoas SET removida=1 WHERE id=?', pid);
+        for (const t of ['sessoes', 'passkeys', 'atalhos']) db.rodar(`DELETE FROM ${t} WHERE pessoa=?`, pid);
+        db.rodar('DELETE FROM convites WHERE usado IS NULL AND (criado_por=? OR pessoa=?)', pid, pid); // senão voltaria por um convite guardado
+        db.rodar('UPDATE rotinas SET ativa=0 WHERE pessoa=?', pid); db.rodar('DELETE FROM agenda WHERE pessoa=?', pid);
+      });
       return p;
     },
     listar: () => db.todos('SELECT id,nome,papel,camera,vence FROM pessoas WHERE removida=0 ORDER BY criada').map((p) => ({ ...p, camera: !!p.camera, vencida: !!p.vence && p.vence < Date.now() })),
