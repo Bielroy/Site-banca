@@ -43,6 +43,9 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
     const v = { querer: true, dir, proc: null, tentativas: 0, quadro: path.join(dir, 'agora.jpg') }; vivas.set(ap.id, v);
     const ligar = () => {
       if (!v.querer) return;
+      try { abrir(); } catch (e) { console.error('[câmera]', e.message); v.erro = 'Não consegui abrir o vídeo.'; v.timer = setTimeout(ligar, Math.min(5000 * 2 ** ++v.tentativas, 300000)); } // disco cheio, por exemplo
+    };
+    const abrir = () => {
       const url = enderecos(ap.config)[0];
       v.proc = spawn(FF, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...entrada(url, path.join(dir, 'entrada.txt')),
         '-map', '0:v:0', ...(ap.config.audio ? ['-map', '0:a:0?', '-c:a', 'aac'] : ['-an']), '-c:v', 'copy', '-f', 'segment', '-segment_time', String(segmento), '-segment_format', 'mp4', '-segment_format_options', 'movflags=+faststart', '-reset_timestamps', '1', path.join(dir, `${Date.now()}-%05d.mp4`),
@@ -77,7 +80,7 @@ export function criarCameras({ db, cofre, r2, pasta, aparelhoDe, aviso = () => {
   let subindo = false;
   async function subir() { // sem internet, fica na fila e tenta de novo na faxina
     if (!r2 || subindo) return; subindo = true;
-    try { for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=0 AND local=1 AND chave IS NOT NULL ORDER BY inicio LIMIT 200')) { if (!fs.existsSync(arqDe(g.id))) { db.rodar('DELETE FROM gravacoes WHERE id=?', g.id); continue; } await r2.enviar(nuvemDe(g), fs.readFileSync(arqDe(g.id))); db.rodar('UPDATE gravacoes SET na_nuvem=1 WHERE id=?', g.id); } }
+    try { for (const g of db.todos('SELECT * FROM gravacoes WHERE na_nuvem=0 AND local=1 AND chave IS NOT NULL ORDER BY inicio LIMIT 200')) { if (!fs.existsSync(arqDe(g.id))) { db.rodar('DELETE FROM gravacoes WHERE id=?', g.id); continue; } await r2.enviar(nuvemDe(g), fs.readFileSync(arqDe(g.id))); db.rodar('UPDATE gravacoes SET na_nuvem=1 WHERE id=?', g.id); } aviso(null); }
     catch (e) { aviso(`Nuvem: ${e.message}`); } finally { subindo = false; }
   }
   async function apagar(g) {

@@ -15,6 +15,7 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   const casa = { get homeAssistant() { const v = db.ajuste('home_assistant'); return v ? cofre.abrir(v, 'home_assistant') : null; } };
   const abrirAp = (l) => l && { ...l, config: cofre.abrir(l.config, `ap:${l.id}`), casa };
   const aparelho = (i) => abrirAp(db.um('SELECT * FROM aparelhos WHERE id=?', String(i || '')));
+  const existe = (i) => !!db.um('SELECT 1 FROM aparelhos WHERE id=?', i);
   const todos = () => db.todos('SELECT * FROM aparelhos ORDER BY comodo,nome').map(abrirAp);
   const salvarConfig = (ap) => (mudou) => { const c = { ...aparelho(ap.id)?.config, ...mudou }; db.rodar('UPDATE aparelhos SET config=? WHERE id=?', cofre.fechar(c, `ap:${ap.id}`), ap.id); };
 
@@ -32,8 +33,9 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
     try {
       const e = ap.tipo === 'camera' ? cameras?.estado(ap.id) || { gravando: false } : await DRIVERS[ap.conexao].estado(ap);
       if (ap.tipo === 'tv') { const t = projecao?.naTela(ap.id); if (t) e.tela = t; }
+      if (!existe(ap.id)) return e; // removido enquanto a leitura andava
       const a = estados.get(ap.id); estados.set(ap.id, { estado: e, lido: Date.now() }); try { habitos?.notar(ap, a?.estado, e, a?.lido); } catch (x) { console.error('[costumes]', x.message); } return e;
-    } catch (x) { estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
+    } catch (x) { if (existe(ap.id)) estados.set(ap.id, { estado: estados.get(ap.id)?.estado || null, lido: estados.get(ap.id)?.lido || null, erro: x.message }); return null; }
   }
   // null = não dá para conferir lendo o estado (ex.: tecla de volume)
   const confere = (acao, valor, e) => ({ ligar: e.ligado === true, desligar: e.ligado === false, temperatura: e.temperatura === valor, modo: e.modo === valor, vento: e.vento === valor, sem_vento: e.vento === 'sem vento', gravar: e.gravando === true, pausar_gravacao: e.gravando === false }[acao] ?? null);
@@ -135,14 +137,14 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
   // ------------------------------------------------------------ energia
   let ultimaLeitura = null;
   async function lerTudo(agora = Date.now()) {
-    const lista = todos(); await Promise.all(lista.map(lerEstado)); habitos?.presente(new Date(agora));
+    const lista = todos(); await Promise.all(lista.map(lerEstado)); try { habitos?.presente(new Date(agora)); } catch (e) { console.error('[costumes]', e.message); }
     const h = ultimaLeitura ? Math.min((agora - ultimaLeitura) / 3600000, 0.1) : 0; ultimaLeitura = agora; // buraco (central desligada) não vira consumo
     if (!h) return;
     for (const ap of lista) {
       const s = estados.get(ap.id); if (!s || s.erro || !s.estado) continue;
       const medido = Number.isFinite(s.estado.watts), ligado = ap.tipo === 'camera' ? s.estado.gravando : s.estado.ligado;
       const w = medido ? s.estado.watts : ligado ? ap.watts : 0;
-      if (w > 0) db.rodar('INSERT INTO consumo VALUES (?,?,?,?) ON CONFLICT(aparelho,dia,medido) DO UPDATE SET wh=wh+excluded.wh', ap.id, diaLocal(new Date(agora)), w * h, medido ? 1 : 0);
+      if (w > 0 && existe(ap.id)) db.rodar('INSERT INTO consumo VALUES (?,?,?,?) ON CONFLICT(aparelho,dia,medido) DO UPDATE SET wh=wh+excluded.wh', ap.id, diaLocal(new Date(agora)), w * h, medido ? 1 : 0);
     }
   }
   function energia(periodo = 'mes', filtro = null) {

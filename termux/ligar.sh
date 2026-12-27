@@ -6,10 +6,13 @@ mkdir -p "$pasta/dados"
 if [ "$1" = "--vigiar" ]; then
   echo $$ > "$pid"; cd "$pasta" || exit 1
   trap 'kill $filho 2>/dev/null; wait $filho 2>/dev/null; rm -f "$pid"; exit 0' TERM INT
+  espera=5 # dobra a cada queda seguida, até 5 minutos; volta a 5 s se a central ficou de pé por 1 minuto
   while :; do
     [ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 1000000 ] && : > "$log"
-    node --disable-warning=ExperimentalWarning servidor/index.js >> "$log" 2>&1 & filho=$!
-    wait $filho; sleep 5 & filho=$!; wait $filho
+    node --disable-warning=ExperimentalWarning servidor/index.js >> "$log" 2>&1 & filho=$!; desde=$SECONDS
+    wait $filho; [ $((SECONDS - desde)) -ge 60 ] && espera=5
+    sleep $espera & filho=$!; wait $filho
+    espera=$((espera * 2)); [ $espera -gt 300 ] && espera=300
   done
 fi
 vivo() { p="$(cat "$pid" 2>/dev/null)"; [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "ligar.sh --vigiar"; }

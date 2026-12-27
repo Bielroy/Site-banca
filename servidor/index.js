@@ -23,15 +23,15 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, segmento, passo, prazoFila, opcTv, manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
   const cofre = abrirCofre(pasta, env), db = abrirBanco(path.join(pasta, 'casa.db'));
   const imp = db.ajuste('impressao'); if (imp && imp !== cofre.impressao) throw new Error('A chave-mestra não é a que cifrou esta casa. Devolva a chave certa.'); if (!imp) db.ajustar('impressao', cofre.impressao);
   const contas = criarContas({ db, cofre, origem });
-  let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), aviso: (m) => { ultimoAviso = m; } });
-  let ultimoAviso = null;
+  let casa; const cameras = criarCameras({ db, cofre, r2: criarR2(env), pasta, segmento, aparelhoDe: () => casa.todos(), aviso: (m) => { avisos.nuvem = m; } });
+  const avisos = { copia: null, nuvem: null }; // o último problema de cada área; null quando passou
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), ...opcTv });
   const habitos = criarHabitos({ db, env, url: urlIA });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila }); habitos.usar(casa);
@@ -71,7 +71,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/habitos/esquecer': [true, ({ s }) => { exige(s, 'ajustes'); habitos.esquecer(); reg(s, 'apagou os costumes aprendidos'); return { ok: true }; }],
     'POST /api/rotinas/usar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r) throw erro(404, 'Rotina não encontrada.'); return casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'rotina', itens: r.acoes }); }],
     'POST /api/rotinas/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const r = casa.rotinas().find((x) => x.id === c.id); if (!r || (s.pessoa.papel !== 'dono' && r.pessoa !== s.pessoa.id)) throw erro(403, 'Só quem criou ou o dono apaga.'); db.rodar('DELETE FROM rotinas WHERE id=?', r.id); habitos.mudou(); reg(s, `apagou rotina ${r.nome}`); return { ok: true }; }],
-    'POST /api/aparelhos': [true, async ({ s, c }) => { exige(s, 'cadastrar'); const a = casa.salvarAparelho(c, c.id || null); reg(s, `${c.id ? 'editou' : 'cadastrou'} ${a.nome}`); if (a.tipo === 'camera') { cameras.parar(a.id); if (db.ajuste(`camera_ligada:${a.id}`, true)) setTimeout(() => { const x = casa.aparelho(a.id); if (x) cameras.iniciar(x); }, 800); } await casa.lerEstado(a); return { id: a.id, erro: casa.estados.get(a.id)?.erro || null }; }],
+    'POST /api/aparelhos': [true, async ({ s, c }) => { exige(s, 'cadastrar'); const a = casa.salvarAparelho(c, c.id || null); reg(s, `${c.id ? 'editou' : 'cadastrou'} ${a.nome}`); if (a.tipo === 'camera') { cameras.parar(a.id); if (db.ajuste(`camera_ligada:${a.id}`, true)) setTimeout(() => tarefa('câmera', () => { const x = casa.aparelho(a.id); if (x) cameras.iniciar(x); }), 800); } await casa.lerEstado(a); return { id: a.id, erro: casa.estados.get(a.id)?.erro || null }; }],
     'POST /api/aparelhos/apagar': [true, ({ s, c }) => { exige(s, 'cadastrar'); reg(s, `removeu ${casa.removerAparelho(c.id).nome}`); return { ok: true }; }],
     'GET /api/pessoas': [true, ({ s }) => { if (!pode(s.pessoa, 'convidar')) exige(s, 'convidar'); return contas.listar(); }],
     'POST /api/pessoas/convidar': [true, ({ s, c }) => { exige(s, 'convidar'); const k = contas.convidar({ papel: c.papel, dias: c.dias, camera: !!c.camera, por: s.pessoa.id }); reg(s, `convidou ${PAPEIS[c.papel]}`); return { link: `${origem}/#convite=${k}` }; }],
@@ -83,7 +83,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
-    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: ultimoAviso, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
+    'GET /api/ajustes': [true, ({ s }) => { if (!pode(s.pessoa, 'ajustes')) exige(s, 'ajustes'); return { nome: assistente.nome(), tarifa: db.ajuste('tarifa', 0.95), dias: db.ajuste('guardar_dias', 15), soMovimento: db.ajuste('gravar_so_movimento', true), vozPausada: db.ajuste('voz_pausada', false), aprender: db.ajuste('aprender', true), semanal: db.ajuste('analise_semanal', false), internet: db.ajuste('internet', true), cidade: db.ajuste('cidade', ''), homeAssistant: !!db.ajuste('home_assistant'), nuvem: !!criarR2(env), aviso: Object.values(avisos).filter(Boolean).join(' ') || null, ia: !!env.ANTHROPIC_API_KEY, transcricao: !!env.OPENAI_API_KEY }; }],
     'POST /api/ajustes': [true, ({ s, c }) => {
       exige(s, 'ajustes');
       if (c.nome !== undefined) { const n = String(c.nome).replace(/[<>]/g, '').trim().slice(0, 20); if (!n) throw erro(400, 'Dê um nome.'); db.ajustar('nome', n); }
@@ -102,10 +102,14 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/camera/apagar': [true, async ({ s, c }) => { exige(s, 'apagar_gravacao'); const g = cameras.achar(c.id); if (!g) throw erro(404, 'Gravação não encontrada.'); reg(s, `apagou gravação de ${new Date(g.inicio).toLocaleString('pt-BR')}`); await cameras.apagar(g); return { ok: true }; }],
   };
 
+  async function lerJson(req, max) {
+    let c; try { c = JSON.parse((await lerCorpo(req, max)).toString()); } catch (e) { throw e.publico ? e : erro(400, 'Pedido estranho.'); }
+    if (!c || typeof c !== 'object' || Array.isArray(c)) throw erro(400, 'Pedido estranho.'); return c;
+  }
   async function atender(req, res) {
     for (const [k, v] of Object.entries(CABECALHOS)) res.setHeader(k, v);
     if (https) res.setHeader('strict-transport-security', 'max-age=31536000');
-    const u = new URL(req.url, origem);
+    let u; try { u = new URL(req.url, origem); } catch { throw erro(400, 'Endereço estranho.'); }
     if (!u.pathname.startsWith('/api/')) return arquivo(u.pathname, req, res);
     res.setHeader('cache-control', 'no-store');
     const token = (req.headers.cookie || '').split(/;\s*/).find((x) => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), s = contas.sessao(token);
@@ -113,7 +117,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     // Atalho da Siri: token próprio, sem cookie, e nunca faz ação sensível.
     if (u.pathname === '/api/atalho' && req.method === 'POST') {
             const p = contas.porAtalho((req.headers.authorization || '').replace(/^Bearer /, '')); if (!p) throw erro(401, 'Atalho não reconhecido.'); limite(`atalho:${p.id}`, 30, 60000);
-      const c = JSON.parse((await lerCorpo(req, 4000)).toString() || '{}'), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' });
+      const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: 'siri' });
       return json(res, 200, { texto: r.texto });
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
@@ -128,7 +132,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     let c = {}, bruto, tipo = req.headers['content-type'] || '';
     if (req.method === 'POST') {
       if (u.pathname === '/api/voz') { if (!tipo.startsWith('audio/')) throw erro(415, 'Áudio não reconhecido.'); bruto = await lerCorpo(req, 3e6); }
-      else { if (!tipo.startsWith('application/json')) throw erro(415, 'Formato não aceito.'); try { c = JSON.parse((await lerCorpo(req, 64000)).toString()); } catch (e) { throw e.publico ? e : erro(400, 'Pedido estranho.'); } if (!c || typeof c !== 'object' || Array.isArray(c)) throw erro(400, 'Pedido estranho.'); }
+      else { if (!tipo.startsWith('application/json')) throw erro(415, 'Formato não aceito.'); c = await lerJson(req, 64000); }
     }
     json(res, 200, await fn({ s, c, u, res, bruto, tipo }));
   }
@@ -152,12 +156,27 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   }
   const servidor = http.createServer((req, res) => { atender(req, res).catch((e) => { if (!e.publico) console.error('[erro]', e.message); if (res.headersSent) return res.destroy(); json(res, e.publico ? e.status : 500, { erro: e.publico ? e.message : 'Algo deu errado aqui dentro.', ...(e.extra || {}) }); }); });
   const relogios = [];
+  /** Tarefa de fundo: a falha fica no registro e não derruba a central nem segura as outras. */
+  const tarefa = async (nome, fn) => { try { return await fn(); } catch (e) { console.error(`[${nome}]`, e?.message); } };
+  let emManutencao = false;
+  async function manutencao() {
+    if (emManutencao) return; emManutencao = true;
+    try {
+      await Promise.all([
+        tarefa('limpeza', () => contas.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('cópia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
+        tarefa('faxina', () => cameras.faxina()),
+        tarefa('análise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),
+      ]);
+    } finally { emManutencao = false; }
+  }
   return {
-    db, cofre, contas, casa, habitos, cameras, projecao, assistente, copias, servidor, origem,
+    db, cofre, contas, casa, habitos, cameras, projecao, assistente, copias, manutencao, servidor, origem,
     async subir(porta = Number(env.PORTA || 8787)) {
       await new Promise((ok, no) => { servidor.once('error', no); servidor.listen(porta, '127.0.0.1', ok); }); // só esta máquina; o Tailscale leva até o celular
-      cameras.reiniciar(); await casa.lerTudo();
-      relogios.push(setInterval(() => casa.lerTudo().catch((e) => console.error('[leitura]', e.message)), 30000), setInterval(() => casa.relogio(contas.pessoa).catch((e) => console.error('[relógio]', e.message)), 10000), setInterval(() => { contas.limpar(); habitos.faxina(); habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); }).catch((e) => console.error('[análise]', e.message)); copias.fazer().catch((e) => { ultimoAviso = 'A cópia de segurança falhou.'; console.error('[cópia]', e.message); }); cameras.faxina().catch((e) => console.error('[faxina]', e.message)); }, 1800000));
+      await tarefa('câmera', () => cameras.reiniciar()); await tarefa('leitura', () => casa.lerTudo());
+      // A primeira manutenção vem logo: no celular, o Android pode reiniciar a central antes de meia hora.
+      relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relógio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000));
       return servidor.address().port;
     },
     async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
