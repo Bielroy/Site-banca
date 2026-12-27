@@ -11,6 +11,9 @@ import { criarIA } from './ia.js';
 import { criarConversas } from './conversas.js';
 import { criarTarefas } from './tarefas.js';
 import { criarClima } from './clima.js';
+import { criarFrases } from './frases.js';
+import { criarPesquisa } from './pesquisa.js';
+import { indice } from '../comum/semelhanca.js';
 import { criarAssistente } from './assistente.js';
 import { criarVoz } from './voz.js';
 import { criarR2 } from './r2.js';
@@ -29,7 +32,7 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, opcClima, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlVoz, opcClima, opcPesquisa, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -41,7 +44,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
   const ia = criarIA({ db, env, url: urlIA, registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, habitos, env, registro });
+  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, pesquisa, habitos, env, registro });
   const voz = criarVoz({ db, env, base: urlVoz, registro });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -89,7 +92,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
     'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
-    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar('DELETE FROM atalhos WHERE pessoa=?', s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/auditoria': [true, ({ s }) => { exige(s, 'auditoria'); return db.todos("SELECT MAX(em) em,nome,origem,oque,resultado,COUNT(*) n FROM auditoria WHERE resultado<>'pedido' AND em>? GROUP BY pessoa,origem,oque,resultado,em/3600000 ORDER BY MAX(id) DESC LIMIT 1000", Date.now() - 30 * 86400000); /* repetidos na mesma hora viram uma linha */ }],
@@ -189,7 +192,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
       await new Promise((ok, no) => { servidor.once('error', no); servidor.listen(porta, '127.0.0.1', ok); }); // só esta máquina; o Tailscale leva até o celular
       await tarefa('camera', () => cameras.reiniciar()); await tarefa('leitura', () => casa.lerTudo());
       // A primeira manutenção vem logo: no celular, o Android pode reiniciar a central antes de meia hora.
-      relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relogio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000));
+      relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relogio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000), setTimeout(() => tarefa('semelhanca', async () => indice()), 5000)); // monta o índice com a casa parada, para a primeira frase difícil não esperar
       return servidor.address().port;
     },
     async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); const cam = cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await cam; await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
