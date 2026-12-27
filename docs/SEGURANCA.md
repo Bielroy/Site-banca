@@ -17,6 +17,7 @@
 - **Pesquisa na Wikipédia** manda só o termo ("fotossíntese"), nunca a frase inteira nem nomes de aparelhos. Nome de quem mora na casa não é pesquisado. Eles veem o endereço de internet da casa, o nome do programa e o contato do `.env`, se você preencher. Segue o mesmo ajuste e a mesma permissão da internet. O texto que volta só é lido: não vira comando nem botão. O botão "Pesquisar na internet" abre o DuckDuckGo no seu celular, e só se você tocar.
 - **"Você quis dizer?" nunca age sozinho.** Um palpite sobre aparelho sempre pergunta antes. Se você confirmar, aquela frase, igualzinha, passa a valer direto para você; uma parecida ainda pergunta. Frase com "não", "nunca", "evita", "para de" e parecidas não vira comando.
 - **Jeitos de falar que você ensinou** (até 200 por pessoa) ficam cifrados e só valem para quem ensinou. Vão na cópia de segurança, que também é cifrada. Somem com "esquece os jeitos que aprendeu", "esquece tudo" ou quando a pessoa é removida.
+- **[Quem está falando](VOZ-DE-QUEM.md)** vem desligado e é só um palpite para chamar pelo nome: não troca a sessão, não dá acesso, não vale como digital nem confirma ação. Cada adulto cadastra a própria voz, com aceite e digital. O som não sai do aparelho para isso; a central guarda 30 números por pessoa, cifrados, fora da cópia de segurança, do registro de falhas e das respostas. Um dono ou morador pode ficar sabendo o nome ou apelido que outro cadastrado escolheu mostrar, e nada mais. Some quando a pessoa apaga, diz "esquece tudo" ou é removida, e quando o dono desliga.
 - **Análise da IA** envia à Anthropic só o resumo: aparelhos, cômodos, costumes, rotinas, gasto e cidade, se preenchida. Não vão pessoas, câmera, IP nem senha. A semanal vem desligada.
 - **Gemini** vem desligado e só recebe pergunta geral: sem nome, aparelho, consumo, costume, anotação, conversa da casa ou ferramenta da casa. Só dono e morador usam, e ele fica fora enquanto houver acesso de criança. Na cota grátis o Google pode usar e revisar o que recebe. O filtro é por palavras e pode falhar: veja [IA.md](IA.md).
 - **Teto do Claude.** O gasto do mês é contado antes de cada chamada, e a central para ao chegar no limite do `.env`.
@@ -38,6 +39,7 @@
 | Energia | sim | sim | não | não | sim |
 | Câmera e gravações | sim | se o dono liberar | não | não | não |
 | Rotinas, costumes e sugestões | sim | sim | não | não | não |
+| Cadastrar a própria voz e ser chamado pelo nome | sim | sim | não | não | não |
 | Voz natural e transcrição pagas | sim | sim | sim | sim | não |
 | Mandar a IA analisar a casa | sim | não | não | não | não |
 | Convidar, cadastrar, ajustes | sim | não | não | não | não |

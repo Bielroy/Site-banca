@@ -1,5 +1,5 @@
 // Guarda só a casca do app. Nada de /api (estado, câmera, vídeo) entra no cache.
-const V = 'casa-9', CASCA = ['/', '/app.css', '/app.js', '/escuta.js', '/rosto.js', '/pontos.js', '/formas.js', '/formas-mais.js', '/galeria.js', '/comum/cenas.js', '/comum/entender.js', '/comum/politica.js', '/comum/catalogo.js', '/comum/aprender.js', '/icone.svg', '/casa.webmanifest'];
+const V = 'casa-10', CASCA = ['/', '/app.css', '/app.js', '/escuta.js', '/quem.js', '/comum/timbre.js', '/rosto.js', '/pontos.js', '/formas.js', '/formas-mais.js', '/galeria.js', '/comum/cenas.js', '/comum/entender.js', '/comum/politica.js', '/comum/catalogo.js', '/comum/aprender.js', '/icone.svg', '/casa.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
