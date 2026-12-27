@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { interpretar, lembrar, sugerir } from '../comum/contexto.js';
+import { interpretar, lembrar, sugerir, apelido } from '../comum/contexto.js';
 import { criarVoz } from '../servidor/voz.js';
 
 const ap = (id, nome, tipo, comodo, estado) => ({ id, nome, tipo, comodo, estado });
@@ -41,6 +41,15 @@ test('reclamações viram ajuste', () => {
 test('perguntas soltas', () => {
   const c = conversa();
   assert.match(c.diz('o que está ligado?').texto, /Ligados agora: TV da sala, Ar do quarto/);
+});
+test('fala solta: entende sem o nome do aparelho e não inventa pedido', () => {
+  for (const [f, id, acao] of [['tira o som', 'tv', 'mudo'], ['abre o youtube', 'tv', 'app'], ['deixa a tv mais alta', 'tv', 'volume_mais'], ['abaixa um pouquinho', 'tv', 'volume_menos'], ['tá um forno aqui', 'aq', 'temperatura'], ['silencia a tv', 'tv', 'mudo'], ['quero ver um pouco de tv', 'tv', 'ligar']]) assert.deepEqual(um(conversa().diz(f)).slice(0, 2), [id, acao], f);
+  for (const f of ['ontem tava muito quente', 'a comida tá quente', 'minha mãe tá com frio', 'tá frio lá fora', 'o som da festa tá alto', 'o filme do youtube é bom', 'não abre a netflix', 'quando ficar frio desliga o ar', 'toca djavan no youtube']) assert.notEqual(conversa().diz(f).tipo, 'comando', f);
+});
+test('apelido só guarda frase que vale em qualquer dia', () => {
+  const tv = [{ aparelhoId: 'tv', acao: 'ligar' }]; assert.equal(apelido('Bota o telão pra rodar!', tv), 'bota o telao pra rodar');
+  for (const f of ['liga ele', 'mais um pouco disso', 'hoje eu quero tela', 'não quero silêncio']) assert.equal(apelido(f, tv), null, f);
+  assert.equal(apelido('deixa fresquinho', [{ aparelhoId: 'a', acao: 'temperatura', valor: 21 }]), null); assert.equal(apelido('ligar tudo ja', [...tv, ...tv]), null);
 });
 test('não age na negação nem depois que o assunto esfria', () => {
   const c = conversa();

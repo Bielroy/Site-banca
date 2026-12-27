@@ -2,6 +2,7 @@
 import { decidir, pode, podeVerAparelho, PAPEIS, ACOES } from './comum/politica.js';
 import { falar, depoisDoNome, escolher } from './comum/entender.js';
 import { interpretar, lembrar, sugerir } from './comum/contexto.js';
+import { acharCena, pedeCena, SEI_DE_COR } from './comum/cenas.js';
 import { aprender, avisos } from './comum/aprender.js';
 import { pintarTv, CSS_TV } from './comum/tv.js';
 const nid = () => Math.random().toString(36).slice(2, 9), copia = (x) => JSON.parse(JSON.stringify(x));
@@ -38,7 +39,7 @@ function energia(p, tipo) {
   const kwh = l.reduce((s, x) => s + x.kwh, 0); return { tarifa: S.aj.tarifa, kwh, reais: kwh * S.aj.tarifa, aparelhos: l, dias, estimado: true };
 }
 function conversa(frase) {
-  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
+  frase = depoisDoNome(frase, S.nome, true) || frase; frase = escolher(frase, S.ctx.opcoes) || frase; const cena = acharCena(frase); if (cena) return { texto: `${cena.titulo}. Vamos lá.`, cena }; const aps = listar(), e = interpretar(frase, aps, { ...S.ctx, rotinas: pode(S.eu, 'rotinas') ? S.rotinas : [], estados: Object.fromEntries(aps.map((a) => [a.id, a.estado])) }, S.mem), d1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); S.ctx.opcoes = e.opcoes; S.ctx.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
   if (e.tipo === 'comando') { if (e.itens.length === 1) { S.ctx.ultimo = e.itens[0].aparelhoId; S.ctx.ultimaAcao = e.itens[0].acao; } const r = pedir(e.itens, 'voz', e.emGrupo), feitos = e.itens.filter((i) => r.resultados.some((x) => x.aparelhoId === i.aparelhoId && x.status === 'confirmado')); if (feitos.length) { lembrar(S.mem, feitos, aps); r.sugestoes = sugerir(S.mem, listar()); } S.mem.ultimaFala = r.texto; return r; }
   if (e.tipo === 'rotina') return pedir(S.rotinas.find((r) => r.id === e.id).acoes, 'rotina');
   if (e.tipo === 'agendar') return e.emGrupo ? { texto: `Agendar ${e.itens.length} aparelhos de uma vez pede confirmação na versão instalada.` } : { texto: `Combinado: daqui a ${e.minutos} minutos. (Na demonstração isso não acontece de verdade.)` };
@@ -48,6 +49,7 @@ function conversa(frase) {
   if (e.sobre === 'habitos') { if (!pode(S.eu, 'habitos')) return { texto: 'Seu acesso não mostra os costumes da casa.' }; const h = hab(), x = [...h.avisos, ...h.sugestoes].slice(0, 2); return { texto: x.map((y) => y.texto).join(' ') || 'Nada novo para sugerir agora.', abrir: 'rotinas' }; }
   if (e.sobre === 'camera') return pode(S.eu, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
   if (e.sobre === 'estado') return { texto: e.ids.map((i) => { const a = ap(i), s = a.estado; return `${a.nome}: ${a.tipo === 'geladeira' ? `porta ${s.porta}, ${s.temperatura} graus` : a.tipo === 'camera' ? (s.gravando ? 'gravando' : 'pausada') : s.ligado ? 'ligado' : 'desligado'}.`; }).join(' ') };
+  if (pedeCena(frase)) return { texto: `Na demonstração eu sei: ${SEI_DE_COR.join(', ')}. Outras receitas pedem a IA ligada.` };
   return { texto: 'Esse vai para a IA, que fica desligada na demonstração. Tente "liga a TV" ou "bota o ar do quarto em 21".' };
 }
 globalThis.CASA_API = async (metodo, rota, c = {}) => {

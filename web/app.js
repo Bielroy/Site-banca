@@ -5,6 +5,7 @@ import { DIAS_MINIMOS } from '/comum/aprender.js';
 import { criarEscuta, temEscuta, sinal } from '/escuta.js';
 import { criarRosto } from '/rosto.js';
 import { pontos, arco, colunas } from '/pontos.js';
+import { validarCena, comandoCena } from '/comum/cenas.js';
 
 const $ = (s, e = document) => e.querySelector(s), tela = $('#tela'), folha = $('#folha'), fala = $('#fala'), doca = $('#doca');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -87,7 +88,7 @@ const fonte = (f) => (/^https:\/\//.test(f.url) ? `<a href="${esc(f.url)}" targe
 const achados = (h) => (h ? [...h.avisos, ...h.sugestoes, ...h.dicas] : []);
 const pegar = (i) => [...achados(E.habitos), ...achados(dados.hab)].find((x) => x.id === i);
 let comodo = '*', gastoEm = 0;
-const jarvis = document.createElement('section'); jarvis.id = 'jarvis'; jarvis.innerHTML = `<canvas role="img" aria-label="Rosto da assistente" data-a="saudar"></canvas><p class="leg"><i></i><span></span></p><button class="redondo" data-a="palco" aria-label="Tela cheia">${ic('cheia')}</button>`;
+const jarvis = document.createElement('section'); jarvis.id = 'jarvis'; jarvis.innerHTML = `<canvas role="img" aria-label="Rosto da assistente" data-a="saudar"></canvas><p class="leg"><i></i><span></span></p><button class="redondo" data-a="palco" aria-label="Tela cheia">${ic('cheia')}</button><div class="cena" hidden></div>`;
 const FALAS = { calmo: () => 'Toque no rosto para ouvir o resumo', ouvindo: () => 'Ouvindo', pensando: () => 'Pensando', falando: () => 'Falando' }, legenda = (m) => { $('.leg span', jarvis).textContent = FALAS[m](); };
 const rosto = criarRosto($('canvas', jarvis), { aoMudar: legenda }); legenda('calmo');
 const oiDe = () => { const h = new Date().getHours(); return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
@@ -236,6 +237,47 @@ function anteriores(disse) {
   if (Date.now() - historicoEm > 600000) historico = [];
   return disse && historico.length ? `<div class="ant">${historico.slice(-3).map((h) => `<p class="disse">${esc(h.disse)}</p><p>${esc(h.texto)}</p>`).join('')}</div>` : '';
 }
+// ------------------------------------------------------------------ cena: as bolinhas montam cada passo
+let cena = null, sono = null; const quadroCena = $('.cena', jarvis);
+const relogio = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const faltaDe = (t) => `Cancelar ${relogio(Math.max(0, (t.fim - Date.now()) / 1000))} (${t.nome})`;
+function abrirCena(c) {
+  c = validarCena(c); if (!c) return; if (cena) fecharCena(); cena = { ...c, i: 0, mudo: false, tempo: null, saiDoPalco: !document.body.classList.contains('palco') }; clearTimeout(falaT); fala.hidden = true; if (folha.open) folha.close();
+  if (aba !== 'casa') { aba = 'casa'; abas(); mostrar(); } entrarNoPalco(); document.body.classList.add('emcena'); quadroCena.hidden = false; liberarSom(); navigator.wakeLock?.request('screen').then((w) => { if (cena) sono = w; else w.release(); }).catch(() => {}); passoCena(0);
+}
+function fecharCena() { if (!cena) return; clearInterval(cena.tempo?.bate); clearTimeout(cena.anda); const sai = cena.saiDoPalco; cena = null; sono?.release?.().catch(() => {}); sono = null; calarVoz(); rosto.calar(); rosto.formar(null); quadroCena.hidden = true; document.body.classList.remove('emcena'); if (sai) sairDoPalco(); if (escuta?.ligada) escuta.voltar(false); }
+function pintarCena() {
+  const p = cena.passos[cena.i], n = cena.passos.length, t = cena.tempo;
+  quadroCena.innerHTML = `<p class="onde">${esc(cena.titulo)}, passo ${cena.i + 1} de ${n}</p><div class="trilho" aria-hidden="true">${cena.passos.map((_, k) => `<i class="${k <= cena.i ? 'foi' : ''}"></i>`).join('')}</div><h2>${esc(p.texto)}</h2><p class="dito" aria-live="polite">${esc(p.fala)}</p>${t || p.minutos ? `<button class="bt leve cheio" data-a="cenatempo">${ic('rotinas')}<span id="falta">${t ? esc(faltaDe(t)) : `Marcar ${n1(p.minutos)} ${p.minutos > 1 ? 'minutos' : 'minuto'}`}</span></button>` : ''}<div class="fila"><button class="bt leve" data-a="cenavai" data-v="-1" ${cena.i ? '' : 'disabled'}>Voltar</button><button class="bt leve" data-a="cenavai" data-v="0">Repetir</button><button class="bt forte" data-a="cenavai" data-v="1">${cena.i === n - 1 ? 'Terminar' : 'Próximo'}</button></div><button class="mudo" data-a="cenamudo" aria-pressed="${cena.mudo}">${cena.mudo ? 'Ligar a voz' : 'Tirar a voz'}</button>`;
+}
+function passoCena(i) {
+  if (!cena) return; if (i >= cena.passos.length) { fecharCena(); return responder({ texto: 'Pronto, terminamos.' }); }
+  clearTimeout(cena.anda); fala.hidden = true; cena.i = Math.max(0, i); const p = cena.passos[cena.i]; rosto.formar(p.forma, p.icone); pintarCena(); falarNaCena(p.fala, p.segue);
+}
+function falarNaCena(t, segue = false) {
+  const c = cena, i = c.i, t0 = Date.now(), fim = () => { if (segue && cena === c && c.i === i) c.anda = setTimeout(() => cena === c && c.i === i && passoCena(i + 1), Math.max(900, 1200 + t.length * 45 - (Date.now() - t0))); }; // sem voz no aparelho, dá tempo de ler
+  if (c.mudo) { calarVoz(); rosto.dizer(t); if (segue) fim(); return; } falarAlto(t, { seguir: !segue, fim });
+}
+/** Marca o tempo do passo. O anel em volta acende conforme o tempo passa. */
+function marcarTempo() {
+  const c = cena, p = c.passos[c.i]; if (c.tempo) { clearInterval(c.tempo.bate); c.tempo = null; rosto.progresso(null); pintarCena(); return; } if (!p.minutos) return;
+  const total = p.minutos * 60000, t = c.tempo = { fim: Date.now() + total, nome: p.texto }; t.bate = setInterval(() => {
+    const falta = t.fim - Date.now(), e = $('#falta', quadroCena); if (e) e.textContent = faltaDe(t); rosto.progresso(1 - Math.max(0, falta) / total);
+    if (falta > 0) return; clearInterval(t.bate); c.tempo = null; rosto.progresso(null); sinal([660, 990, 660, 990]); pintarCena(); clearTimeout(c.anda); falarNaCena(`Deu o tempo: ${t.nome}.`);
+  }, 500); rosto.progresso(0); pintarCena();
+}
+/** Fala ou texto durante a cena. true = resolvido aqui, sem ir ao servidor. */
+function naCena(t) {
+  const x = cena && comandoCena(t, cena, cena.i); if (!x) return false; clearTimeout(cena.anda);
+  if (x.fecha) fecharCena(); else if (x.para !== undefined) passoCena(x.para); else if (x.vai !== undefined) passoCena(cena.i + x.vai); else if (x.tempo) { if (!cena.tempo) marcarTempo(); falarNaCena('Tempo marcado.'); }
+  else if (x.falta) falarNaCena(cena.tempo ? `Faltam ${Math.ceil((cena.tempo.fim - Date.now()) / 60000)} minutos.` : 'Nenhum tempo marcado.'); else if (x.resposta) falarNaCena(x.resposta); return true;
+}
+const FORMA_DE = { tv: 'tv', ar: 'ar', luz: 'lampada', tomada: 'tomada', geladeira: 'geladeira' }; let volta = null;
+/** Num comando comum, o rosto monta o aparelho por uns segundos. */
+function espiar(r) {
+  if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma;
+  if (!f) return; clearTimeout(volta); rosto.formar(f); volta = setTimeout(() => { if (!cena) rosto.formar(null); }, 4500);
+}
 // ------------------------------------------------------------------ voz
 const falavel = (t) => String(t).replace(/°C?/g, ' graus').replace(/kWh/g, 'quilowatt-hora').replace(/: /g, ', ').replace(/WindFree/g, 'uind fri');
 /** As vozes "naturais" ou de rede costumam soar melhor que a padrão. */
@@ -244,10 +286,10 @@ const nota = (v) => (/pt[-_]br/i.test(v.lang) ? 4 : 0) + (/natural|neural/i.test
 let som = null, tocando = null, vez = 0;
 function liberarSom() { try { som ||= new (window.AudioContext || window.webkitAudioContext)(); som.resume(); } catch { /* sem áudio */ } if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }
 function calarVoz() { vez++; try { tocando?.stop(); } catch { /* já parou */ } tocando = null; globalThis.speechSynthesis?.cancel(); }
-async function falarAlto(texto, { seguir = false, pendente = false } = {}) {
+async function falarAlto(texto, { seguir = false, pendente = false, fim = null } = {}) {
   calarVoz(); const minha = vez, viva = escuta?.ligada, t = falavel(texto), v = ajVoz(); let relogio, acabou = false;
-  const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) escuta.voltar(seguir && !pendente); };
-  if (viva) { escuta.calar(); relogio = setTimeout(volta, 4000 + t.length * 110); }
+  const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) escuta.voltar(seguir && !pendente); fim?.(); };
+  if (viva) escuta.calar(); if (viva || fim) { relogio = setTimeout(volta, 4000 + t.length * 110); }
   if (E?.vozNatural && v.natural !== false && som) {
     try {
       const r = await api('POST', '/api/falar', { texto: t, voz: v.id }), buf = await som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer);
@@ -261,8 +303,8 @@ async function falarAlto(texto, { seguir = false, pendente = false } = {}) {
 }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 async function dizer(t, ouvida = false) {
-  t = t.trim(); if (!t) return; $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); responder({ texto: '...' }, t); clearTimeout(falaT);
-  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); if (r.rascunho) formRotina(r.rascunho); responder(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { responder({ texto: e.message }, t); }
+  t = t.trim(); if (!t) return; $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT);
+  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { responder({ texto: e.message }, t); }
 }
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
 let escuta = null;
@@ -296,7 +338,8 @@ const tentar = async (fn) => { try { await fn(); } catch (e) { responder({ texto
 const A = {
   entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fala.hidden = true; rosto.calar(); calarVoz(); },
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
-  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => { if (document.body.classList.contains('palco')) return sairDoPalco(); document.body.classList.add('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('x'); b.setAttribute('aria-label', 'Sair da tela cheia'); },
+  comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
+  cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
   voztestar: () => { liberarSom(); falarAlto(`Oi, ${E.eu.nome}. É assim que eu vou falar com você.`); },
   tema: (d) => { const v = d.v ?? (escuro() ? 'claro' : 'escuro'); guarda.por(v); porTema(v); rosto.acorda(); mostrar(); },
   ouvido: () => { if (escuta?.ligada) { escuta.parar(); return responder({ texto: 'Parei de escutar.' }); } const ip = /iPhone|iPad/.test(navigator.userAgent), ok = temEscuta() && !globalThis.CASA_API; abrirFolha(`Chamar pelo nome`, `<p>Com isto ligado, diga <b>"${esc(E.nome)}"</b>, espere o sinal e fale o pedido. Ou tudo junto: "${esc(E.nome)}, aumenta o volume".</p><ul class="mini" style="padding-left:20px"><li>Só funciona com esta tela aberta. O melhor é deixar um computador ou tablet na sala.</li><li>Quem estiver por perto também consegue mandar. Nesse aparelho, entre com um acesso de Morador, não de Dono.</li><li>O navegador pode mandar o que ouve para a empresa dele (no Chrome, o Google) para virar texto.</li>${ip ? '<li>No iPhone isto costuma parar sozinho. Prefira a Siri, em Ajustes.</li>' : ''}</ul>${ok ? '<button class="bt cheio" data-a="ouvidoliga">Começar a escutar</button>' : `<p class="erro">${globalThis.CASA_API ? 'A demonstração não usa o microfone. Escreva o pedido para experimentar.' : 'Este navegador não sabe escutar. Use o Chrome.'}</p>${globalThis.CASA_API ? '<button class="bt cheio" data-a="ouvidosom">Ouvir o sinal</button>' : ''}`}`); },
@@ -319,7 +362,8 @@ const A = {
   atividade: async () => { const l = await api('GET', '/api/auditoria'), R = { confirmado: 'feito', enviado: 'sem confirmação', falhou: 'falhou', negado: 'negado', feito: 'feito' }; abrirFolha('Quem fez o quê', `<ul class="lista">${l.map((x) => `<li><div><b>${esc(x.nome)}</b> ${esc(x.oque)}${x.n > 1 ? ` (${x.n} vezes)` : ''}<br><span class="fraca mini">${new Date(x.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, ${esc(x.origem)}</span></div><span class="mini ${x.resultado === 'negado' || x.resultado === 'falhou' ? 'erro' : 'fraca'}">${esc(R[x.resultado] || x.resultado)}</span></li>`).join('')}</ul>`); },
   sair: async () => { await api('POST', '/api/sair'); escuta?.parar(); E = null; aba = 'casa'; telaEntrar(); },
 };
-function sairDoPalco() { document.body.classList.remove('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('cheia'); b.setAttribute('aria-label', 'Tela cheia'); }
+function entrarNoPalco() { document.body.classList.add('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('x'); b.setAttribute('aria-label', 'Sair da tela cheia'); }
+function sairDoPalco() { fecharCena(); document.body.classList.remove('palco'); const b = $('.redondo', jarvis); b.innerHTML = ic('cheia'); b.setAttribute('aria-label', 'Tela cheia'); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') sairDoPalco(); });
 /** Apagar pede dois toques: o primeiro troca o texto do botão. */
 function certeza(el) { if (el.dataset.certo) return true; const t = el.textContent; el.dataset.certo = '1'; el.textContent = 'Toque de novo para confirmar'; setTimeout(() => { delete el.dataset.certo; if (el.isConnected) el.textContent = t; }, 4000); return false; }

@@ -6,7 +6,7 @@ export const limpar = (t) => String(t || '').toLowerCase().normalize('NFD').repl
   .replace(/[!?;:"“”]/g, ' ').replace(/\.{2,}|…/g, ', ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
 
 const PALAVRAS_TIPO = {
-  tv: ['tv', 'teve', 'tevê', 'televisao', 'televisor', 'smart tv'],
+  tv: ['tv', 'teve', 'tevê', 'televisao', 'televisor', 'smart tv', 'telinha', 'telona', 'tela'],
   ar: ['ar condicionado', 'ar-condicionado', 'arcondicionado', 'split', 'ar', 'ares'],
   geladeira: ['geladeira', 'refrigerador'], camera: ['camera', 'cameras', 'gravacao'],
   luz: ['luz', 'luzes', 'lampada', 'abajur'], tomada: ['tomada'], som: ['caixa de som', 'caixinha', 'som', 'alexa'],
@@ -33,7 +33,7 @@ export function numero(t) {
 
 const DESLIGAR = /\b(desliga|desligar|desligue|desligando|apaga|apagar|apague)\b/;
 const LIGAR = /\b(liga|ligar|ligue|acende|acender|acenda)\b/;
-const VERBO = /\b(desliga\w*|desligue|liga|ligar|ligue|apaga\w*|apague|acend\w+|bota\w*|bote|coloca\w*|coloque|poe|ponha|aumenta\w*|aumente|abaixa\w*|abaixe|diminu\w+|sobe|baixa|abre|abrir|abra|toca|tocar|toque|pausa\w*|pause|muda\w*|mude|deixa|mostra\w*|mostre|projet\w+|exib\w+|tira|tirar|tire)\b/;
+const VERBO = /\b(desliga\w*|desligue|liga|ligar|ligue|apaga\w*|apague|acend\w+|bota\w*|bote|coloca\w*|coloque|poe|ponha|aumenta\w*|aumente|abaixa\w*|abaixe|diminu\w+|sobe|baixa|abre|abrir|abra|toca|tocar|toque|pausa\w*|pause|muda\w*|mude|deixa|mostra\w*|mostre|silencia\w*|projet\w+|exib\w+|tira|tirar|tire)\b/;
 /** Tira o nome da frase ouvida: "ô Jarvis, liga a TV" vira "liga a tv". null = não chamaram. */
 const OUVIDO = { jarvis: ['jarvez', 'djarves', 'jarvas', 'charvis', 'jarbis', 'jarvys', 'javes'] };
 const dist1 = (a, b) => { if (a === b) return true; if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false; let i = 0; while (a[i] === b[i]) i++; const [x, y] = [a.slice(i), b.slice(i)]; return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1); };
@@ -52,7 +52,7 @@ export function escolher(frase, opcoes = []) {
 }
 const pergunta = (texto, opcoes = []) => ({ tipo: 'pergunta', texto, opcoes });
 
-const porVolume = (t) => /\b(volume|mudo)\b/.test(t) || /\b(aumenta\w*|abaixa\w*|diminu\w+) o som\b/.test(t);
+const porVolume = (t) => /\b(volume|mudo)\b/.test(t) || /\b(aumenta\w*|abaixa\w*|diminu\w+|sobe|baixa) o som\b/.test(t);
 function acharAparelhos(t, aparelhos, ctx) {
   const porApelido = aparelhos.filter((a) => { const n = limpar(a.nome); return n.length > 3 && tem(t, n); });
   if (porApelido.length) return { achados: porApelido, tipo: porApelido[0].tipo };
@@ -77,7 +77,7 @@ function acharAparelhos(t, aparelhos, ctx) {
 
 function acaoDaFrase(t, tipo) {
   const n = numero(t);
-  const mais = /\b(aumenta\w*|aumente|sobe|mais alto|mais volume)\b/.test(t), menos = /\b(abaixa\w*|abaixe|diminu\w+|baixa|mais baixo|menos volume)\b/.test(t);
+  const mais = /\b(aumenta\w*|aumente|sobe|mais alt[oa]|mais volume)\b/.test(t), menos = /\b(abaixa\w*|abaixe|diminu\w+|baixa|mais baix[oa]|menos volume)\b/.test(t);
   if (tipo === 'tv' || tipo === 'som') {
     if (tipo === 'tv') {
       const app = [['youtube', /you ?tube/], ['netflix', /netflix/], ['spotify', /spotify/], ['prime', /\b(prime|amazon)\b/], ['disney', /disney/]].find(([, re]) => re.test(t));
@@ -135,7 +135,7 @@ export function entender(frase, aparelhos, ctx = {}) {
   const depois = /\b(daqui|quando|toda vez|sempre que|se eu|em (\d+|meia|uma) (minutos?|horas?))\b/.test(t);
   // Na TV: "mostra a câmera na televisão", "projeta o gasto de energia", "tira da tela"
   const tvs = () => { const l = aparelhos.filter((a) => a.tipo === 'tv'), c = l.filter((a) => (a.comodo && tem(t, limpar(a.comodo))) || tem(t, limpar(a.nome))); return c.length ? c : l; };
-  const naTv = /\b(n[ao]|pr[ao]|para [ao]|em|d[ao]) (tv|teve|televisao|televisor|tela|telao)\b/.test(t), projeta = /\bprojet\w+/.test(t);
+  const naTv = /\b(n[ao]|pr[ao]|para [ao]|em|d[ao]) (tv|teve|televisao|televisor|tela|telinha|telona|telao)\b/.test(t), projeta = /\bprojet\w+/.test(t);
   if (!depois && /\b(tira|tirar|tire|fecha|fechar|feche|some com)\b/.test(t) && (naTv || /\bcamera\b/.test(t))) { const l = tvs(); return l.length ? { tipo: 'comando', itens: [{ aparelhoId: (l.find((a) => ctx.estados?.[a.id]?.tela) || l[0]).id, acao: 'tirar_da_tela' }] } : { tipo: 'nao_entendi' }; }
   if (!depois && (projeta || (naTv && /\b(mostra\w*|mostre|exib\w+|bota\w*|bote|coloca\w*|coloque|poe|ponha|joga|manda|passa|abre|abrir|ver|informa\w*)\b/.test(t)))) {
     const oq = /\b(camera|cameras|garagem|portao)\b/.test(t) ? 'camera' : /\b(energia|luz|gasto|gastos|consumo|conta)\b/.test(t) ? 'energia' : /\b(painel|resumo|aparelhos|relogio|casa)\b/.test(t) ? 'casa' : null;

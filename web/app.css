@@ -87,3 +87,11 @@ body.palco{overflow:hidden}body.palco #jarvis{position:fixed;inset:0;z-index:5;b
 .graus output .pts{font-size:74px}.graus button{background:var(--parede2)}.barras i{background:var(--resto)}
 @media (hover:hover){.op:hover,.trio button:hover,.clima .bola:hover,.redondo:hover{filter:brightness(1.12)}}
 @media (min-width:900px){main{max-width:1160px}main:has(.painel){max-width:1160px}main:not(:has(.painel)){max-width:720px}.painel{display:grid;grid-template-columns:minmax(340px,5fr) 7fr;gap:0 22px;align-items:start}#jarvis canvas{height:430px}.pecas{grid-template-columns:repeat(4,minmax(0,1fr))}#abas button{max-width:120px}}
+
+/* cena: objeto de bolinhas em cima, passo embaixo */
+body.emcena #jarvis{grid-template-rows:minmax(0,1fr) auto;place-items:stretch}body.emcena #jarvis canvas{height:100%;min-height:0;margin:0}body.emcena #jarvis .leg{display:none}
+#jarvis .cena{width:min(608px,100%);margin:0 auto;padding:0 18px calc(env(safe-area-inset-bottom) + 92px);text-align:center}
+.cena .onde{margin:0;font-size:14px;color:var(--fraca)}.cena h2{margin:8px 0 4px;font-size:26px;line-height:1.15;color:var(--tinta);font-weight:750;text-wrap:balance}.cena .dito{margin:0 0 14px;min-height:4.4em;text-wrap:pretty}
+.cena .trilho{display:flex;gap:5px;justify-content:center;margin-top:8px}.cena .trilho i{width:7px;height:7px;border-radius:50%;background:var(--resto)}.cena .trilho .foi{background:var(--luz)}
+.cena .fila{margin-top:10px;flex-wrap:nowrap}.cena .bt{padding:11px 8px}.cena .bt.forte{background:var(--luz);color:var(--naluz)}.cena .mudo{min-height:44px;margin-top:4px;padding:0 14px;font-size:14px;color:var(--fraca)}.cena #falta{font-variant-numeric:tabular-nums}
+@media (max-height:700px){.cena .dito{min-height:0;font-size:15px}.cena h2{font-size:22px}}

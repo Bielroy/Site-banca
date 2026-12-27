@@ -82,3 +82,11 @@ Com essas chaves, o texto do pedido (e o áudio, na transcrição) e o texto das
 Para a central ligar sozinha, veja [termux/LEIAME.md](../termux/LEIAME.md).
 
 Se a TV Samsung pedir permissão toda vez: Configurações > Geral > Gerenciador de dispositivos externos > Gerenciador de conexão de dispositivos > Notificação de acesso > **Somente na primeira vez**.
+
+## Receitas e explicações em bolinhas
+
+Diga "me ensina a fazer um bolo de cenoura". O rosto se divide e as bolinhas montam cada passo. Durante a receita: "próximo", "volta", "repete", "passo 8", "quanto de açúcar?", "marca o tempo", "fecha".
+
+Bolo de cenoura, brigadeiro e omelete funcionam sem internet. Qualquer outra receita, conserto ou explicação precisa da `ANTHROPIC_API_KEY`.
+
+Com a IA ligada, a central guarda o seu jeito de falar: a frase nova que deu certo passa a funcionar na hora, sem IA. Se ela errar, diga "não" logo depois e ela esquece. "Lembra que..." guarda uma anotação sua, e "esquece tudo" apaga as anotações e os jeitos de falar.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Monta a demonstração (só navegador, sem casa de verdade) em demonstracao/pronta
-cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/rosto.js ../web/pontos.js pronta/
+cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/pontos.js ../web/formas.js pronta/ && sed "s#'/formas.js'#'./formas.js'#" ../web/rosto.js > pronta/rosto.js
 python3 - <<'P'
 import re
 s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace("from '/rosto.js'","from './rosto.js'").replace("from '/pontos.js'","from './pontos.js'").replace('src="/icone.svg"','src="icone.svg"')
