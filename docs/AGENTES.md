@@ -56,6 +56,6 @@ Ajustes > **Como a central está** mostra, por agente, quantos pedidos, ações,
 { "texto": "...", "agente": { "id": "cozinha", "nome": "Cozinha", "cor": "#c2700a", "objeto": "panela" }, "humor": "feliz" }
 ```
 
-- `id`: `casa`, `cozinha`, `entretenimento`, `guia`, `meteorologista` ou `tradutor`. `objeto` é sempre uma forma de `comum/cenas.js`.
+- `id`: `casa`, `cozinha`, `entretenimento`, `guia`, `meteorologista` ou `tradutor`. `objeto` é um dos objetos pequenos (`MIUDOS`) de `web/formas.js`.
 - `humor`: `feliz` (cumprimento, comando confirmado, receita), `duvida` (perguntou ou não entendeu), `atento` (espera confirmação, falhou ou falta algo) ou `neutro`.
 - Com receita vêm também `tarefa` e, ao retomar, `passo` (começa em 0). O app avisa em `POST /api/tarefa/passo`, com `{ id, passo }` ou `{ id, fim: true }`.

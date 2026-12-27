@@ -5,7 +5,7 @@ import http from 'node:http';
 import { montar } from './ajuda.js';
 import { AGENTES, PADRAO } from '../comum/agentes.js';
 import { chamado, porAssunto, soTraduz, escolherAgente } from '../comum/escolha.js';
-import { FORMAS } from '../comum/cenas.js';
+import { MIUDOS } from '../web/formas.js';
 import { pode } from '../comum/politica.js';
 import { criarProvedores, partirModelo, modeloDe } from '../servidor/provedores.js';
 
@@ -17,7 +17,7 @@ const papel = (p) => /Agora no papel de ([^.]+)\./.exec(p.system)?.[1] || 'Casa'
 test('catálogo: só os seis, fichas completas e cor que se lê no claro e no escuro', () => {
   assert.deepEqual(AGENTES.map((a) => a.id), ['casa', 'cozinha', 'entretenimento', 'guia', 'meteorologista', 'tradutor']); assert.equal(new Set(AGENTES.flatMap((a) => a.apelidos)).size, AGENTES.flatMap((a) => a.apelidos).length, 'apelido não serve a dois');
   const luz = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  for (const a of AGENTES) { for (const k of ['nome', 'faz', 'naoFaz', 'jeito', 'apresenta', 'ferramentas', 'permissao', 'exigeIA', 'modelo', 'cor', 'objeto', 'exemplos']) assert.ok(k in a, `${a.id}.${k}`); assert.ok(FORMAS.includes(a.objeto), a.objeto); assert.match(a.cor, /^#[0-9a-f]{6}$/); assert.ok(1.05 / (luz(a.cor) + 0.05) >= 3 && (luz(a.cor) + 0.05) / 0.06 >= 3, `${a.id} contraste`); if (a.permissao) assert.ok(pode({ papel: 'dono' }, a.permissao)); }
+  for (const a of AGENTES) { for (const k of ['nome', 'faz', 'naoFaz', 'jeito', 'apresenta', 'ferramentas', 'permissao', 'exigeIA', 'modelo', 'cor', 'objeto', 'exemplos']) assert.ok(k in a, `${a.id}.${k}`); assert.ok(MIUDOS.includes(a.objeto), a.objeto); assert.match(a.cor, /^#[0-9a-f]{6}$/); assert.ok(1.05 / (luz(a.cor) + 0.05) >= 3 && (luz(a.cor) + 0.05) / 0.06 >= 3, `${a.id} contraste`); if (a.permissao) assert.ok(pode({ papel: 'dono' }, a.permissao)); }
 });
 test('escolha local: pelo nome, pelo assunto e pela continuação', () => {
   for (const [f, id, resto = ''] of [['chama o tradutor', 'tradutor'], ['quero falar com o guia turístico', 'guia'], ['me passa pro chef', 'cozinha'], ['Tradutor, como se diz oi em inglês?', 'tradutor', 'como se diz oi em ingles'], ['volta para a casa', 'casa'], ['chama a cozinha e me dá uma receita', 'cozinha', 'me da uma receita'], ...AGENTES.map((a) => [`Chama o agente ${a.nome}`, a.id])]) assert.deepEqual(chamado(f), { id, resto }, f);
@@ -32,7 +32,7 @@ test('só a ficha e as ferramentas do agente ativo vão para a IA', async (t) =>
   let [r, p] = await vai('conta uma novidade aí'); const casa = JSON.stringify(p).length; assert.equal(r.agente.id, 'casa'); assert.ok(nomes(p).includes('comandar_aparelho') && nomes(p).includes('web_search') && nomes(p).includes('passar_para') && !nomes(p).includes('prever_tempo'));
   [r, p] = await vai('traduz "avó, liga a luz" para inglês'); assert.equal(r.agente.id, 'tradutor'); assert.deepEqual(nomes(p), ['passar_para']); assert.equal(papel(p), 'Tradutor'); assert.match(p.messages.at(-1).content, /avó/, 'com acento'); assert.ok(JSON.stringify(p).length < casa * 0.6, `${JSON.stringify(p).length} de ${casa}`); for (const a of AGENTES.filter((x) => x.id !== 'tradutor')) assert.ok(!p.system.includes(a.jeito), a.id);
   [r, p] = await vai('me indica um filme de comédia'); assert.deepEqual([r.agente.id, nomes(p)], ['entretenimento', ['comandar_aparelho', 'listar_aparelhos', 'passar_para', 'web_search']]); [r, p] = await vai('receita de lasanha'); assert.deepEqual([r.agente.id, nomes(p)], ['cozinha', ['explicar_em_cena', 'passar_para', 'web_search']]); [r, p] = await vai('monta um roteiro de 3 dias no Rio'); assert.deepEqual([r.agente.id, nomes(p)], ['guia', ['passar_para', 'web_search']]);
-  assert.deepEqual({ cor: r.agente.cor, objeto: r.agente.objeto, nome: r.agente.nome }, { cor: '#0d8f55', objeto: 'sol', nome: 'Guia turístico' });
+  assert.deepEqual({ cor: r.agente.cor, objeto: r.agente.objeto, nome: r.agente.nome }, { cor: '#0d8f55', objeto: 'bussola', nome: 'Guia turístico' });
 });
 test('chamado pelo nome fica até mandar embora; comando da casa continua local', async (t) => {
   const f = await ia(t, () => texto('Nice! What movie?')), m = await montar(f.opc); t.after(m.fim); m.ap('Luz', 'luz', 'Sala'); let r = await diz(m.dono, 'chama o tradutor'); assert.match(r.texto, /Tradutor/); assert.equal(r.agente.id, 'tradutor'); assert.equal(f.pedidos.length, 0);

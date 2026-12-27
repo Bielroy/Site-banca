@@ -228,7 +228,7 @@ function responder(r, disse = '') {
   clearTimeout(falaT); const p = r.pendencia, seguro = (u) => /^https:\/\/(open\.spotify\.com|music\.youtube\.com)\//.test(u);
   fala.innerHTML = `<button class="fecha" data-a="calar" aria-label="Fechar">${ic('x')}</button>${anteriores(disse)}${disse ? `<p class="disse">${esc(disse)}</p>` : ''}<p>${esc(r.texto)}</p>${p?.oque.length > 1 ? `<ul>${p.oque.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${p ? `<div class="fila"><button class="op forte" data-a="confirmar" data-v="${p.id}">Confirmar</button><button class="op" data-a="calar">Cancelar</button></div>` : ''}${r.opcoes?.length ? `<div class="fila">${r.opcoes.map((o) => `<button class="op" data-a="dizer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}${r.links?.length ? `<div class="fila">${r.links.filter((l) => seguro(l.url)).map((l) => `<a class="op forte" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nome)}</a>`).join('')}</div>` : ''}${r.fontes?.length ? `<p class="mini">Fontes: ${r.fontes.map(fonte).join(', ')}</p>` : ''}${r.sugestoes?.length ? `<div class="fila sug">${r.sugestoes.map((o) => `<button class="op" data-a="dizer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}`;
   if (r.esqueceu) historico = []; else if (disse && r.texto !== '...') { historico = [...historico, { disse, texto: r.texto }].slice(-4); historicoEm = Date.now(); }
-  fala.hidden = false; setTimeout(() => { fala.scrollTop = fala.scrollHeight; }, 0); if (folha.open && !p) folha.append(fala); else if (folha.open && p) { folha.close(); document.body.append(fala); } else document.body.append(fala);
+  fala.hidden = false; setTimeout(() => { fala.scrollTop = 0; }, 0); if (folha.open && !p) folha.append(fala); else if (folha.open && p) { folha.close(); document.body.append(fala); } else document.body.append(fala);
   if (!p && !r.opcoes?.length && !r.links?.length && !r.fontes?.length) falaT = setTimeout(() => { fala.hidden = true; }, r.sugestoes?.length ? 20000 : 9000); else if (p) falaT = setTimeout(() => { fala.hidden = true; }, p.vence * 1000);
   if (r.texto === '...') return void (disse === 'Estou ouvindo' ? rosto.ouvir() : rosto.pensar()); rosto.dizer(r.texto);
   if (porVoz) falarAlto(r.texto, { seguir: !!r.opcoes || /\?$/.test(r.texto) || (ajVoz().continuar && !!r.sugestoes), pendente: !!p });
@@ -236,7 +236,7 @@ function responder(r, disse = '') {
 /** Turnos anteriores, apagados, para não perder o fio da conversa. */
 function anteriores(disse) {
   if (Date.now() - historicoEm > 600000) historico = [];
-  return disse && historico.length ? `<div class="ant">${historico.slice(-3).map((h) => `<p class="disse">${esc(h.disse)}</p><p>${esc(h.texto)}</p>`).join('')}</div>` : '';
+  return disse && historico.length ? `<div class="ant">${historico.slice(-1).map((h) => `<p class="disse">${esc(h.disse)}</p><p>${esc(h.texto)}</p>`).join('')}</div>` : '';
 }
 // ------------------------------------------------------------------ cena: as bolinhas montam cada passo
 let cena = null, sono = null; const quadroCena = $('.cena', jarvis);
@@ -290,6 +290,12 @@ function naCena(t) {
   else if (x.falta) falarNaCena(cena.tempo ? `Faltam ${Math.ceil((cena.tempo.fim - Date.now()) / 60000)} minutos.` : 'Nenhum tempo marcado.'); else if (x.resposta) falarNaCena(x.resposta); return true;
 }
 const FORMA_DE = { tv: 'tv', ar: 'ar', luz: 'lampada', tomada: 'tomada', geladeira: 'geladeira' }; let volta = null;
+let despe = null;
+/** O rosto mostra quem respondeu e com que humor; depois de um tempo volta ao normal. A Casa é o próprio rosto, sem objeto ao lado. */
+function vestirRosto(r) {
+  clearTimeout(despe); rosto.humor(r.humor || 'neutro'); rosto.agente(r.agente && r.agente.id !== 'casa' ? r.agente : null);
+  despe = setTimeout(() => { rosto.humor('neutro'); despe = setTimeout(() => rosto.agente(null), 12000); }, Math.max(6000, String(r.texto || '').length * 75));
+}
 /** Num comando comum, o rosto monta o aparelho por uns segundos. */
 function espiar(r) {
   if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma;
@@ -321,7 +327,7 @@ async function falarAlto(texto, { seguir = false, pendente = false, fim = null }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 async function dizer(t, ouvida = false) {
   t = t.trim(); if (!t) return; $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT);
-  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { responder({ texto: e.message }, t); }
+  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder(r, t); espiar(r); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
 }
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
 let escuta = null;
