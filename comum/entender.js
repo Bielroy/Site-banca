@@ -109,6 +109,9 @@ function acaoDaFrase(t, tipo) {
   return null;
 }
 
+/** A rotina que esta frase INTEIRA chama. Vem antes de tudo: "boa noite" pode ser rotina. */
+export function rotinaDaFrase(frase, rotinas = []) { const t = limpar(frase); return rotinas.find((r) => { const f = limpar(r.frase || r.nome); return t === f || t.replace(/^(ativa|ativar|inicia|faz|liga|bota|coloca) (o |a )?/, '') === f; }); }
+
 /**
  * ctx: { ultimo: id do último aparelho, ultimaAcao, estados: {id: estado}, rotinas: [{id,nome,frase}], pendente: frase sugerida }
  * Devolve { tipo: 'comando'|'pergunta'|'consulta'|'rotina'|'agendar'|'midia'|'nada'|'nao_entendi', ... }
@@ -122,7 +125,7 @@ export function entender(frase, aparelhos, ctx = {}) {
   }
   if (/^(nao|deixa|deixa pra la|cancela|esquece)$/.test(t)) return { tipo: 'nada', texto: 'Certo, deixei como estava.' };
 
-  const rot = (ctx.rotinas || []).find((r) => t.replace(/^(ativa|ativar|inicia|faz|liga|bota|coloca) (o |a )?/, '') === limpar(r.frase || r.nome) || t === limpar(r.frase || r.nome)); // a frase inteira
+  const rot = rotinaDaFrase(t, ctx.rotinas);
   if (rot) return { tipo: 'rotina', id: rot.id };
 
   // "desliga o ar... não, a TV": troca o alvo e mantém o verbo
