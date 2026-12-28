@@ -22,9 +22,13 @@ const porTema = (v) => { if (v) raiz.dataset.tema = v; else delete raiz.dataset.
 let E = null, aba = 'casa', dados = {}, vivoT = null, periodo = 'mes';
 
 // ------------------------------------------------------------------ servidor
+const foraDoAr = (m = 'A central não respondeu. Ela está ligada e você está conectado?') => Object.assign(new Error(m), { rede: true });
+/** Quanto esperar: quem passa pela IA demora; abrir o app não pode demorar. */
+const prazoDe = (rota) => (/^\/api\/(conversa|habitos\/pensar)$/.test(rota) ? 120000 : rota === '/api/inicio' ? 15000 : 45000);
 const pedirCru = globalThis.CASA_API || (async (metodo, rota, corpo, tipo) => {
-  let r; try { r = await fetch(rota, { method: metodo, headers: metodo === 'POST' ? { 'content-type': tipo || 'application/json' } : {}, body: metodo === 'POST' ? (tipo ? corpo : JSON.stringify(corpo || {})) : undefined }); } catch { throw Object.assign(new Error('A central não respondeu. Ela está ligada e você está conectado?'), { rede: true }); }
-  const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.erro || 'Não deu certo.'), { st: r.status, reautenticar: d.reautenticar }); return d;
+  const signal = AbortSignal.timeout?.(prazoDe(rota)), caiu = () => foraDoAr(signal?.aborted && metodo === 'POST' ? 'A central demorou demais para responder. O pedido pode ter sido feito: confira antes de repetir.' : undefined);
+  let r; try { r = await fetch(rota, { signal, method: metodo, headers: metodo === 'POST' ? { 'content-type': tipo || 'application/json' } : {}, body: metodo === 'POST' ? (tipo ? corpo : JSON.stringify(corpo || {})) : undefined }); } catch { throw caiu(); }
+  let d = await r.json().catch(() => null); if (!d && (r.ok || (r.status >= 502 && r.status <= 504))) throw caiu(); /* parou no meio, ou quem respondeu foi a porta de entrada, com a central desligada */ d ||= {}; if (!r.ok) throw Object.assign(new Error(d.erro || 'Não deu certo.'), { st: r.status, reautenticar: d.reautenticar }); return d;
 });
 async function api(metodo, rota, corpo, tipo) {
   try { return await pedirCru(metodo, rota, corpo, tipo); } catch (e) {
@@ -49,7 +53,7 @@ function telaEntrar(msg = '') {
   tela.innerHTML = `<div class="entrada"><img src="/icone.svg" alt=""><h1>Central da casa</h1><p class="fraca">Entre com o Face ID, a digital ou o bloqueio de tela deste celular.</p><p class="erro" role="alert">${esc(msg)}</p><button class="bt cheio" data-a="entrar">Entrar</button><p class="fraca mini">Primeira vez? Abra o link de convite que o dono da casa mandou.</p></div>`;
 }
 async function telaConvite(codigo) {
-  casca(false); let d; try { d = await pedirCru('POST', '/api/convite/desafio', { codigo }); } catch (e) { return telaEntrar(e.message); }
+  casca(false); let d; try { d = await pedirCru('POST', '/api/convite/desafio', { codigo }); } catch (e) { telaEntrar(e.message); return void (e.rede && esperarCentral()); }
   tela.innerHTML = `<form class="entrada" id="fconvite"><img src="/icone.svg" alt=""><h1>${d.nome ? `De volta, ${esc(d.nome)}` : 'Você foi convidado para a casa'}</h1><p class="fraca">Acesso: ${esc(d.papel)}. Você entra com Face ID ou digital, sem senha.</p>${d.nome ? '' : '<label>Como você se chama?<input name="nome" required maxlength="40" autocomplete="given-name"></label>'}<p class="erro" role="alert"></p><button class="bt cheio">Criar meu acesso</button></form>`;
   $('#fconvite').onsubmit = async (ev) => {
     ev.preventDefault(); const f = ev.target, nome = f.nome?.value || d.nome;
@@ -60,9 +64,14 @@ async function telaConvite(codigo) {
     } catch (e) { $('.erro', f).textContent = e.message; }
   };
 }
+let volteiT = null, abertura = 0;
+/** Central fora do ar: tenta de novo sozinho, até ela voltar. */
+function esperarCentral() { clearTimeout(volteiT); volteiT = setTimeout(() => { if (document.hidden) esperarCentral(); else comecar(); }, 5000); }
+const tentarJa = () => { if (volteiT && !document.hidden) comecar(); };
 async function comecar() {
-  const m = /convite=([\w-]+)/.exec(location.hash); if (m) return telaConvite(m[1]);
-  try { E = await pedirCru('GET', '/api/inicio'); } catch (e) { return e.rede ? telaEntrar(e.message) : telaEntrar(); }
+  clearTimeout(volteiT); volteiT = null; const minha = ++abertura, m = /convite=([\w-]+)/.exec(location.hash); if (m) return telaConvite(m[1]);
+  let d; try { d = await pedirCru('GET', '/api/inicio'); } catch (e) { if (minha !== abertura) return; telaEntrar(e.st === 401 ? '' : e.message); return void (e.rede && esperarCentral()); }
+  if (minha !== abertura) return; E = d;
   casca(true); $('#frase').placeholder = `Fale com ${E.nome}`; $('#mic').innerHTML = ic('mic'); $('#ouvido').innerHTML = ic('ouvido'); abas(); mostrar(); if (!pedidoDoApp()) retomarEscuta();
 }
 async function atualizar() { if (!E || document.hidden || aba !== 'casa') return; try { E = await api('GET', '/api/inicio'); if (!folha.open) mostrar(); } catch { /* próxima volta */ } }
@@ -460,7 +469,7 @@ async function ouvir() {
 // ------------------------------------------------------------------ toques
 const tentar = async (fn) => { try { await fn(); } catch (e) { responder({ texto: e.message }); } };
 const A = {
-  entrar: () => digital().then(comecar).catch((e) => telaEntrar(e.message)), aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fechou++; conversaMic = false; clearTimeout(falaT); fala.hidden = true; vestirRosto({}); rosto.calar(); calarVoz(); escuta?.encerrar(); /* fechar cala a fala e acaba a conversa; a espera pelo nome continua */ },
+  entrar: () => { clearTimeout(volteiT); volteiT = null; abertura++; /* a tela não troca com a digital aberta */ return digital().then(comecar).catch((e) => { telaEntrar(e.message); if (e.rede) esperarCentral(); }); }, aba: (d) => { aba = d.v; fala.hidden = true; abas(); scrollTo(0, 0); mostrar(); }, abrir: (d) => painel(d.v), fechar: () => folha.close(), calar: () => { fechou++; conversaMic = false; clearTimeout(falaT); fala.hidden = true; vestirRosto({}); rosto.calar(); calarVoz(); escuta?.encerrar(); /* fechar cala a fala e acaba a conversa; a espera pelo nome continua */ },
   cmd: async (d, el) => { porVoz = false; const j = el.closest('.peca') || el; j.classList.add('espera'); try { const r = await api('POST', '/api/comando', { aparelhoId: d.id, acao: d.v, ...(d.x !== undefined ? { valor: Number.isNaN(Number(d.x)) ? d.x : Number(d.x) } : {}) }); aplicar(r); globalThis.CASA_NATV?.(); if (r.pendencia || r.resultados[0].status !== 'confirmado') { if (!(r.resultados[0].status === 'enviado' && /volume|mudo|tocar|pausar/.test(d.v))) responder(r); } } finally { j.classList.remove('espera'); } if (folha.open) painel(d.id); if (aba === 'casa') telaCasa(); },
   comodo: (d) => { comodo = d.v; telaCasa(); }, saudar: () => { if (cena) return passoCena(cena.i); porVoz = true; conversaMic = false; liberarSom(); responder({ texto: resumoFalado() }); }, palco: () => (document.body.classList.contains('palco') ? sairDoPalco() : entrarNoPalco()),
   cenavai: (d) => passoCena(cena.i + Number(d.v)), cenatempo: () => marcarTempo(), cenatv: (d) => void cenaNaTv(d.v), cenamudo: () => { cena.mudo = !cena.mudo; pintarCena(); if (cena.mudo) { clearTimeout(cena.anda); calarVoz(); rosto.calar(); if (cena.passos[cena.i].segue) falarNaCena(cena.passos[cena.i].fala, true); } else falarNaCena(cena.passos[cena.i].fala, cena.passos[cena.i].segue); },
@@ -517,6 +526,6 @@ doca.addEventListener('submit', (e) => { e.preventDefault(); porVoz = conversaMi
 $('#frase').addEventListener('input', (e) => { $('#mic').innerHTML = ic(e.target.value ? 'envia' : 'mic'); $('#mic').setAttribute('aria-label', e.target.value ? 'Enviar' : 'Falar'); });
 $('#mic').addEventListener('click', () => { if ($('#frase').value) doca.requestSubmit(); else tentar(ouvir); });
 window.addEventListener('hashchange', () => { if (E && /[#&]escuta=/.test(location.hash)) pedidoDoApp(); });
-setInterval(atualizar, 15000); document.addEventListener('visibilitychange', atualizar);
+setInterval(atualizar, 15000); document.addEventListener('visibilitychange', atualizar); document.addEventListener('visibilitychange', tentarJa); window.addEventListener('online', tentarJa);
 if ('serviceWorker' in navigator && !globalThis.CASA_API) navigator.serviceWorker.register('/sw.js').catch(() => {});
 comecar();
