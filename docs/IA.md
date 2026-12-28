@@ -46,7 +46,7 @@ O que a central faz:
 - Só atende **dono e morador**. Nunca criança, visitante ou "Só ver".
 - Se existir um acesso de **criança** valendo, o Gemini fica fora para todo mundo.
 - Só manda a pergunta, o papel do agente (cozinha, tradutor...) e o que o próprio Gemini já respondeu antes. Não manda nome, aparelho, consumo, costume, anotação, cidade nem conversa da casa, e ele não recebe ferramenta da casa.
-- Pergunta com nome de quem tem acesso, nome de aparelho ou cômodo, "minha mãe", "tô gripado", dívida, senha, código do alarme, onde fica a chave, telefone ou e-mail não vai. Na dúvida, segura. O preço é barrar pergunta inocente, como "qual a velocidade da luz".
+- Pergunta com nome de quem tem acesso, nome de aparelho ou cômodo, "minha mãe", "tô gripado", dívida, senha, código do alarme, onde fica a chave, telefone ou e-mail não vai. Afirmação solta ("a empregada vem na quarta") também não: só sai o que parece pergunta ou pedido. Na dúvida, segura. O preço é barrar pergunta inocente, como "qual a velocidade da luz".
 - Pede para o Google não guardar a conversa. Isso não muda o uso descrito acima.
 
 **O filtro não é perfeito.** Ele reconhece palavras, não o sentido. Um apelido que não está cadastrado, por exemplo, pode passar. Não conte segredo.

@@ -28,6 +28,8 @@ const VARIOS = /\b(depois|em seguida|e tambem|alem disso|primeiro)\b|;/;
 
 /** Alguém da casa ou aparelho dela na frase? Compara palavra por palavra. */
 const citada = (palavras, nomes) => nomes.some((n) => plano(n).split(' ').some((w) => w.length > 1 && !MIUDA.has(w) && palavras.has(w)));
+// O Gemini só recebe pergunta ou pedido. Afirmação solta costuma ser da vida de alguém, e nenhuma lista de palavras pega todas.
+const PEDIDO = /^((e|entao|mas|ai|ei|oi|jarvis|por favor|me|voce (sabe|pode|consegue)|sabe|pode|consegue|queria|quero|gostaria de|da pra) )*(o que|oque|por qual|por quais|em qual|em quais|de qual|de que jeito|a partir de|que|quem|qual|quais|quando|quanto|quanta|quantos|quantas|como|onde|aonde|por ?que|pra que|para que|de que|de onde|de quem|ate onde|ate quando|desde quando|em que|com que|existe|existem|e verdade|diz|diga|dizer|fala|fale|falar|conta|conte|contar|explica|explique|explicar|entender|saber|resume|resuma|resumir|traduz|traduza|traduzir|traducao|indica|indique|recomenda|recomende|sugere|sugira|sugestao|sugestoes|dica|dicas|ideia|ideias|lista|liste|cita|cite|compara|compare|diferenca|significado|sinonimo|definicao|defina|define|escreve|escreva|cria|crie|inventa|invente|planeja|planeje|monta|monte|faz|faca|ensina|ensine|ajuda|receita|receitas|curiosidade|curiosidades|historia|piada|poema|filme|filmes|serie|series|jogo|jogos|musica|musicas|livro|livros|roteiro|pesquisa|pesquise|procura|procure|mostra|mostre|calcula|calcule|what|who|how|when|where|why|which|translate|tell|explain|(da|de|me da) (uma?|umas|uns|alguma|algumas) (ideias?|dicas?|sugest\w+|exemplos?))\b|\b(por ?que|o que|como|quando|onde)$/;
 /**
  * O motivo para a frase não sair para o Gemini, ou null se é geral.
  * pessoas: nomes de quem tem (ou teve) acesso; aparelhos: nomes e cômodos.
@@ -39,6 +41,7 @@ export function dadoDaCasa(frase, { pessoas = [], aparelhos = [] } = {}) {
   if (/\b(codigo|numero|senha|e)\b.*\b\d{3,}\b/.test(t) && !/^(o que|que|qual|quais|como|quando|quanto|quantos|quantas|onde|quem|por que|traduz\w*|explica\w*)\b/.test(t) || /\d{5,}|\d[\d .()-]{7,}\d|@|https?:|www\./i.test(String(frase))) return 'numero';
   const q = perguntaMundo(frase), famoso = q && plano(q.termo).split(' ').length > 1; // "quem foi Santos Dumont": nome público, completo, numa pergunta sobre ele
   if (!famoso && l.some((w, i) => NOMES.has(w) && !/^(sao|santo|santa|san)$/.test(l[i - 1] || ''))) return 'pessoa';
+  if (!seguimento(frase) && !PEDIDO.test(t)) return 'pessoal'; // contar um fato ("a empregada vem na quarta") não é perguntar: fica em casa
   return null;
 }
 export const complexa = (frase) => { const t = limpar(frase); return t.length > 160 || pedeCena(frase) || COMPLEXA.test(t) || ATUAL.test(t) || VARIOS.test(t); };
