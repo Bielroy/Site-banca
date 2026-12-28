@@ -48,7 +48,8 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
-  const voz = criarVoz({ db, env, base: urlVoz, registro });
+  const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
+  const esperas = new Map(); // sessão -> a pergunta que ainda espera a IA
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
 
@@ -67,10 +68,15 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
     'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
     'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
-    'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: voz.ligada() && pode(s.pessoa, 'voz_paga'), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
+    'GET /api/inicio': [true, ({ s }) => (usaVoz(s.pessoa) && voz.aquecer(), { eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: usaVoz(s.pessoa), ...(usaVoz(s.pessoa) && voz.caiu() ? { vozCaiu: voz.caiu() } : {}), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
-    'POST /api/conversa': [true, async ({ s, c, res }) => { const corte = new AbortController(); res.on('close', () => { if (!res.writableEnded) corte.abort(); }); /* a tela desistiu (já pediu outra coisa): a pergunta geral para de esperar a IA */ const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz', sinal: corte.signal }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; }],
+    'POST /api/conversa': [true, async ({ s, c, res }) => {
+      const corte = new AbortController(); if (c.troca) esperas.get(s.hash)?.abort(); esperas.set(s.hash, corte); res.on('close', () => { if (!res.writableEnded) corte.abort(); }); // a tela já pediu outra coisa, ou fechou: a pergunta geral para de esperar a IA
+      try { const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz', sinal: corte.signal }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; } finally { if (esperas.get(s.hash) === corte) esperas.delete(s.hash); }
+    }],
+    'POST /api/conversa/parar': [true, ({ s }) => { esperas.get(s.hash)?.abort(); return { ok: true }; }],
+    'POST /api/voz/escolha': [true, async ({ s, c }) => { exige(s, 'voz_paga'); await voz.escolher(s.pessoa.id, c); return { ok: true }; }],
     'POST /api/quem/comecar': [true, ({ s }) => { exige(s, 'cadastrar_voz'); return { ok: true }; }], // pede a digital antes de gravar, não depois
     'POST /api/quem/cadastrar': [true, ({ s, c }) => { exige(s, 'cadastrar_voz'); quem.cadastrar(s.pessoa, c); reg(s, 'cadastrou a própria voz'); return quem.meu(s.pessoa); }],
     'POST /api/quem/apagar': [true, ({ s }) => { if (quem.apagar(s.pessoa.id)) reg(s, 'apagou a própria voz'); return { ok: true }; }],
@@ -99,7 +105,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
     'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
-    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'respostas']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'respostas', 'voz']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar("DELETE FROM atalhos WHERE pessoa=? AND tipo='siri'", s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/escuta': [true, ({ s }) => { if (!pode(s.pessoa, 'atalhos')) exige(s, 'atalhos'); return contas.escutas(s.pessoa.id); }],

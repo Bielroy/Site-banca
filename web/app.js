@@ -3,13 +3,13 @@ import { CONEXOES, porModelo, POTENCIA_PADRAO } from '/comum/catalogo.js';
 
 import { DIAS_MINIMOS } from '/comum/aprender.js';
 import { criarEscuta, temEscuta, sinal } from '/escuta.js';
-import { encerra } from '/comum/encerrar.js';
+import { encerra, cala } from '/comum/encerrar.js';
 import { ehCelular, jeito, atrapalhou, comNome, resumoDe, gravar } from '/quem.js';
 import { AMOSTRAS, TAMANHO } from '/comum/timbre.js';
 import { criarRosto } from '/rosto.js';
 import { pontos, arco, colunas } from '/pontos.js';
 import { validarCena, comandoCena, formaDaFala } from '/comum/cenas.js';
-import { limpar } from '/comum/entender.js';
+import { limpar, entender } from '/comum/entender.js';
 
 const $ = (s, e = document) => e.querySelector(s), tela = $('#tela'), folha = $('#folha'), fala = $('#fala'), doca = $('#doca');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -212,16 +212,18 @@ function formConvite() {
   f.onsubmit = async (ev) => { ev.preventDefault(); try { const r = await api('POST', '/api/pessoas/convidar', { papel: f.papel.value, dias: Number(f.dias.value), camera: f.camera.checked }); abrirFolha('Convite pronto', `<p>Vale 24 horas e só pode ser usado uma vez. Mande só para a pessoa.</p><code>${esc(r.link)}</code><button class="bt cheio" style="margin-top:14px" data-a="partilhar" data-v="${esc(r.link)}">Enviar convite</button>`); } catch (e) { $('.erro', f).textContent = e.message; } };
 }
 
+/** Por que ela está com a voz do celular, se está. */
+const caida = () => { const x = vozCaiu || E.vozCaiu; return x ? `<p class="mini erro" role="status">Usando a voz do celular desde ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ${esc(x.porque)}</p>` : ''; };
 function ajustesDeVoz() {
   const v = ajVoz(), l = vozesDoAparelho(), faixa = (k, n, min, max) => `<label>${n}<input type="range" name="${k}" min="${min}" max="${max}" step="0.05" value="${v[k] || 1}"></label>`;
   return `<h2>Voz</h2><form id="fvoz" class="cartao" style="margin-top:0">`
-    + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural (ElevenLabs)</label><label>Qual voz<select name="id"><option value="">Padrão</option></select></label>` : '<p class="fraca mini">Para uma voz natural, coloque a chave ELEVENLABS_API_KEY no arquivo .env.</p>')
+    + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural (ElevenLabs)</label><label>Qual voz<select name="id"><option value="">Padrão</option></select></label>${caida()}` : '<p class="fraca mini">Para uma voz natural, coloque a chave ELEVENLABS_API_KEY no arquivo .env.</p>')
     + `<label>Voz do celular<select name="voz"><option value="">A melhor disponível</option>${l.map((x) => `<option value="${esc(x.name)}" ${x.name === v.voz ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${faixa('ritmo', 'Velocidade', 0.8, 1.3)}${faixa('tom', 'Tom', 0.6, 1.4)}<label class="marca"><input type="checkbox" name="continuar" ${continua() ? 'checked' : ''}>Depois de um pedido, ouvir o próximo sem dizer o nome</label><label>Quanto silêncio encerra a conversa<select name="janela">${[...new Set([5, 8, 12, 20, janelaDe()])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === janelaDe() ? 'selected' : ''}>${n} segundos</option>`).join('')}</select></label><p class="fraca mini">Para encerrar na hora, diga "obrigado", "só isso" ou "pode parar". Com a TV ligada, o som dela pode virar pedido: use menos segundos.</p><button type="button" class="bt cheio" data-a="voztestar">Ouvir a voz</button></form>`;
 }
 function ligarAjustesDeVoz() {
   const f = $('#fvoz'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
-  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, janela: Number(f.elements.janela.value), ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }));
+  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, janela: Number(f.elements.janela.value), ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }) || contarVoz());
   if (E.vozNatural) api('GET', '/api/vozes').then((r) => { const s = f.elements.id; for (const x of r.vozes) s.add(new Option(x.nome, x.id, false, x.id === ajVoz().id)); }).catch((e) => responder({ texto: e.message }));
 }
 // ------------------------------------------------------------------ quem está falando: só um palpite, para chamar pelo nome
@@ -268,7 +270,7 @@ function responder(r, disse = '') {
   if (r.esqueceu) historico = []; else if (disse && r.texto !== '...') { historico = [...historico, { disse, texto: r.texto }].slice(-4); historicoEm = Date.now(); }
   fala.hidden = false; setTimeout(() => { fala.scrollTop = 0; }, 0); if (folha.open && !p) folha.append(fala); else if (folha.open && p) { folha.close(); document.body.append(fala); } else document.body.append(fala);
   if (!p && !r.opcoes?.length && !r.links?.length && !r.fontes?.length) falaT = setTimeout(() => { fala.hidden = true; }, r.sugestoes?.length ? 20000 : 9000); else if (p) falaT = setTimeout(() => { fala.hidden = true; }, p.vence * 1000);
-  if (r.texto === '...') return void (disse === 'Estou ouvindo' ? rosto.ouvir() : rosto.pensar()); rosto.dizer(r.texto);
+  if (r.texto === '...') return void (disse === 'Estou ouvindo' ? rosto.ouvir() : rosto.pensar()); if (!porVoz) rosto.dizer(r.texto); // por voz, a boca só mexe quando o som começa
   const q = disse && r.quem; if (q !== undefined && q !== '') fala.insertAdjacentHTML('afterbegin', `<p class="disse">${q ? `Parece ${esc(q.nome)} falando` : 'Não sei quem falou'}</p>`);
   if (porVoz) falarAlto(r.texto, { seguir: (!!disse || !!r.segue) && !r.tchau && (continua() || !!r.opcoes || /\?$/.test(r.texto)), pendente: !!p });
 }
@@ -348,26 +350,43 @@ const nota = (v) => (/pt[-_]br/i.test(v.lang) ? 4 : 0) + (/natural|neural/i.test
 let som = null, tocando = null, vez = 0;
 function liberarSom() { try { som ||= new (window.AudioContext || window.webkitAudioContext)(); som.resume(); } catch { /* sem áudio */ } if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }
 function calarVoz() { vez++; try { tocando?.stop(); } catch { /* já parou */ } tocando = null; globalThis.speechSynthesis?.cancel(); escuta?.voltar('fala'); }
+/** Frases curtas, para a primeira sair logo e as outras chegarem enquanto ela fala. */
+function emPartes(t) {
+  const l = []; for (const f of t.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9"“])/)) for (let x = f; x;) { const c = x.length <= 300 ? x.length : Math.max(80, x.lastIndexOf(' ', 300)), y = x.slice(0, c).trim(); x = x.slice(c).trim(); if (l.length && (l.at(-1).length < 40 || (l.length > 1 && l.at(-1).length + y.length < 220))) l[l.length - 1] += ` ${y}`; else l.push(y); } return l;
+}
+let vozCaiu = null, avisouVoz = false; // { em, porque }: por que a voz natural parou, para os Ajustes
+const comLimite = (p, ms) => Promise.race([p, new Promise((_, no) => { setTimeout(no, ms, new Error('A voz natural demorou demais.')); })]);
 async function falarAlto(texto, { seguir = false, pendente = false, fim = null } = {}) {
-  calarVoz(); const minha = vez, viva = escuta?.ligada || escuta?.atento || (seguir && toqueVale()), t = falavel(texto), v = ajVoz(); let relogio, acabou = false;
+  calarVoz(); const minha = vez, viva = escuta?.ligada || escuta?.atento || (seguir && toqueVale()), t = falavel(texto), v = ajVoz(); let relogio, acabou = false, partes = emPartes(t);
   const volta = () => { if (acabou || minha !== vez) return; acabou = true; clearTimeout(relogio); rosto.calar(); if (viva) criaEscuta().voltar('fala', seguir && !pendente); fim?.(); };
-  if (viva) criaEscuta().calar('fala'); if (viva || fim) { relogio = setTimeout(volta, 4000 + t.length * 110); }
+  const vigia = (x) => { clearTimeout(relogio); relogio = setTimeout(volta, 4000 + x.length * 110); }; // se o aviso de "terminei" não vier. Só conta depois que o som começa: antes disso o microfone abriria e ela se ouviria
+  if (viva) criaEscuta().calar('fala'); if (!t) return volta();
   if (E?.vozNatural && v.natural !== false && som) {
+    contarVoz(); const pedir = (x) => comLimite(api('POST', '/api/falar', { texto: x, voz: v.id }).then((r) => som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer)), 9000); let proxima = pedir(partes[0]);
     try {
-      const r = await api('POST', '/api/falar', { texto: t, voz: v.id }), buf = await som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer);
-      if (minha !== vez) return; const f = som.createBufferSource(); f.buffer = buf; f.connect(som.destination); f.onended = volta; tocando = f; rosto.dizer(texto); f.start(); return;
-    } catch { if (minha !== vez) return; /* sem cota ou sem rede: fala com a voz do celular */ }
+      while (partes.length) {
+        const buf = await proxima; if (minha !== vez) return; vozCaiu = null; if (partes[1]) { proxima = pedir(partes[1]); proxima.catch(() => {}); }
+        await new Promise((ok) => { const f = som.createBufferSource(); f.buffer = buf; f.connect(som.destination); f.onended = ok; tocando = f; vigia(partes[0]); rosto.dizer(partes[0]); f.start(); }); clearTimeout(relogio); if (minha !== vez) return; partes = partes.slice(1);
+      }
+      return volta();
+    } catch (e) { if (minha !== vez) return; vozCaiu = { em: Date.now(), porque: e.message }; if (!avisouVoz && E.eu.papel === 'dono' && !fala.hidden) { avisouVoz = true; fala.insertAdjacentHTML('beforeend', `<p class="mini fraca">Voz do celular: ${esc(e.message)}</p>`); } /* segue com a voz do celular, do ponto em que parou */ }
   }
   if (!('speechSynthesis' in window)) return volta();
-  const s = new SpeechSynthesisUtterance(t), l = vozesDoAparelho();
+  const resto = partes.join(' '), s = new SpeechSynthesisUtterance(resto), l = vozesDoAparelho(); vigia(resto);
   s.lang = 'pt-BR'; s.voice = l.find((x) => x.name === v.voz) || l[0] || null; s.rate = (v.ritmo || 1) * (RITMO[quemAgora()?.ritmo] || 1); s.pitch = v.tom || 1;
-  s.onstart = () => rosto.dizer(texto); s.onboundary = (ev) => rosto.marca(ev.charIndex); s.onend = s.onerror = volta; speechSynthesis.speak(s);
+  s.onstart = () => rosto.dizer(resto); s.onboundary = (ev) => rosto.marca(ev.charIndex); s.onend = s.onerror = volta; speechSynthesis.speak(s);
 }
+/** A escolha da voz natural mora também na central: a escuta em segundo plano fala com a mesma. */
+let contou = '';
+function contarVoz() { const v = ajVoz(), x = JSON.stringify({ id: v.id || '', natural: v.natural !== false }); if (!E?.vozNatural || x === contou || globalThis.CASA_API) return; contou = x; api('POST', '/api/voz/escolha', JSON.parse(x)).catch(() => { contou = ''; }); }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
+let pedido = 0, esperando = 0; // o número do último pedido, e o que ainda não respondeu
 async function dizer(t, ouvida = false, palpite = null) {
-  t = t.trim(); if (!t) return; if (quemVale() && /^(voce )?(sabe )?quem (e que )?(ta|esta) falando$/.test(limpar(t))) return tentar(A.quemsou); $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT); const f = fechou, tchau = porVoz && encerra(t, E.nome) /* "obrigado" dito no botão: responde e não segue ouvindo */, quieto = () => { if (f !== fechou) porVoz = false; }; // fechou enquanto ela pensava: a resposta aparece, sem voz
-  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida }); quieto(); const q = palpite ? await logo(palpite) : porVoz ? quemAgora() : null; if (q) { r.texto = comNome(r.texto, E.eu.nome, q, quemAntes !== q.nome); quemAntes = q.nome; } if (palpite) r.quem = q; aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder({ ...r, tchau }, t); espiar(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); mostrar(); } } catch (e) { quieto(); vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
+  t = t.trim(); if (!t) return; if (quemVale() && /^(voce )?(sabe )?quem (e que )?(ta|esta) falando$/.test(limpar(t))) return tentar(A.quemsou); $('#frase').value = ''; $('#mic').innerHTML = ic('mic'); if (naCena(t)) return void (fala.hidden = true); if (cala(t, E?.nome)) return calarTudo(); const n = ++pedido, troca = !!esperando; esperando = n; if (cena) { clearTimeout(cena.anda); calarVoz(); } responder({ texto: '...' }, t); clearTimeout(falaT); const demora = setTimeout(() => { if (n === pedido && porVoz) falarAlto('Deixa eu ver.', { fim: () => { if (esperando === n) rosto.pensar(); } }); }, 700), chegou = () => { clearTimeout(demora); if (esperando === n) esperando = 0; return n === pedido; }; const f = fechou, tchau = porVoz && encerra(t, E.nome) /* "obrigado" dito no botão: responde e não segue ouvindo */, quieto = () => { if (f !== fechou) porVoz = false; }; // fechou enquanto ela pensava: a resposta aparece, sem voz
+  try { const r = await api('POST', '/api/conversa', { frase: t, escuta: ouvida, ...(troca ? { troca } : {}) }); if (!chegou()) return aplicar(r); /* já pediram outra coisa: a resposta velha não aparece nem é falada */ quieto(); const q = palpite ? await logo(palpite) : porVoz ? quemAgora() : null; if (q) { r.texto = comNome(r.texto, E.eu.nome, q, quemAntes !== q.nome); quemAntes = q.nome; } if (n !== pedido) return aplicar(r); if (palpite) r.quem = q; calarVoz(); aplicar(r); vestirRosto(r); if (r.cena) { historico = [...historico, { disse: t, texto: r.texto }].slice(-4); historicoEm = Date.now(); return abrirCena(r.cena, r); } if (r.rascunho) formRotina(r.rascunho); responder({ ...r, tchau }, t); espiar(r, t); if (r.abrir) { aba = r.abrir; abas(); mostrar(); } else if (aba === 'casa') { E = await api('GET', '/api/inicio'); if (n === pedido) mostrar(); } } catch (e) { if (!chegou()) return; calarVoz(); quieto(); vestirRosto({ texto: e.message, humor: 'duvida' }); responder({ texto: e.message }, t); }
 }
+/** "Para", "chega", "silêncio": cala na hora e larga o que estava esperando. */
+function calarTudo() { if (esperando) api('POST', '/api/conversa/parar').catch(() => {}); pedido++; esperando = 0; clearTimeout(falaT); calarVoz(); rosto.calar(); fala.hidden = true; escuta?.encerrar(); }
 // ------------------------------------------------------------------ "Jarvis..." sem tocar no celular
 let escuta = null, conversaMic = false, fechou = 0; // conversaMic: esta conversa começou no botão do microfone. fechou: conta os toques no X
 const querEscuta = (v) => { try { if (v === undefined) return localStorage.escuta === '1'; if (v) localStorage.escuta = '1'; else delete localStorage.escuta; } catch { /* só nesta visita */ } return false; };
@@ -378,7 +397,7 @@ function pilula(s, toque = false) {
   const b = $('#escutando'), nome = E?.nome || 'Jarvis', t = toque ? 'Toque aqui para eu voltar a escutar' : s?.atento ? 'Ouvindo você' : s?.ligada ? (s.mudo ? 'Microfone em pausa' : `Esperando "${nome}"${semSom() ? '. Toque para eu poder falar' : ''}`) : '';
   b.hidden = !t; if (b.textContent !== t) b.textContent = t; b.classList.toggle('viva', !!s?.atento && !toque); b.disabled = !toque;
 }
-const criaEscuta = () => (escuta ||= criarEscuta({ nome: () => E?.nome || 'Jarvis', janela: () => janelaDe() * 1000, acabou: (t) => !cena && encerra(t, E?.nome), aoChamar: () => { calarVoz(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
+const criaEscuta = () => (escuta ||= criarEscuta({ entende: (t) => entender(t, E?.aparelhos || []).tipo === 'comando', nome: () => E?.nome || 'Jarvis', janela: () => janelaDe() * 1000, acabou: (t) => !cena && encerra(t, E?.nome), aoChamar: () => { calarVoz(); responder({ texto: '...' }, 'Estou ouvindo'); }, aoPedir: (t) => { porVoz = true; if (E) dizer(t, true); },
   aoEncerrar: () => { conversaMic = false; if ($('.disse:last-of-type', fala)?.textContent === 'Estou ouvindo') fala.hidden = true; },
   aoMudar: (s) => { $('#ouvido').setAttribute('aria-pressed', s.ligada); doca.classList.toggle('atento', s.atento); $('#frase').placeholder = s.ligada ? `Diga "${E?.nome || 'Jarvis'}"` : `Fale com ${E?.nome || 'Jarvis'}`; if (!cena && !parar) { if (s.atento && rosto.modo === 'calmo') rosto.ouvir(); else if (!s.atento && rosto.modo === 'ouvindo') rosto.calar(); } pilula(s, !!s.erro); if (s.erro) responder({ texto: s.erro }); } }));
 function ligarEscuta(quieta = false) { porVoz = true; if (!quieta) liberarSom(); querEscuta(true); criaEscuta().ligar({ quieta }); }
@@ -454,11 +473,12 @@ const A = {
   ha: () => { abrirFolha('Home Assistant', '<form id="fha"><label style="margin-top:0">Endereço<input name="url" required placeholder="http://192.168.0.10:8123" inputmode="url" autocapitalize="none"></label><label>Token de longa duração <span class="mini fraca">(no perfil do Home Assistant, em Segurança)</span><input name="token" type="password" required autocomplete="off"></label><p class="erro" role="alert"></p><button class="bt cheio">Salvar</button></form>'); $('#fha').onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target; try { await api('POST', '/api/ajustes', { homeAssistant: { url: f.url.value, token: f.token.value } }); folha.close(); mostrar(); } catch (e) { $('.erro', f).textContent = e.message; } }; },
   siri: async () => { const r = await api('POST', '/api/atalhos', { nome: 'Siri' }); abrirFolha('Chave da Siri', `<p>Aparece só agora. No app Atalhos: Ditar texto, depois Obter conteúdo de URL (POST, JSON com <b>frase</b>), depois Falar texto.</p><p class="mini fraca">URL</p><code>${esc(r.url)}</code><p class="mini fraca">Cabeçalho Authorization</p><code>Bearer ${esc(r.token)}</code>`); }, delsiri: async (d, el) => { if (!certeza(el)) return; await api('POST', '/api/atalhos/apagar'); responder({ texto: 'Chaves apagadas. A Siri não mexe mais na casa.' }); mostrar(); },
   diagnostico: async () => {
-    const us = (v) => `US$ ${v.toFixed(v < 0.1 ? 4 : 2).replace('.', ',')}`, FORA = { sem_chave: 'sem chave', desligado: 'desligado no .env', crianca: 'fora: há acesso de criança', pausa: 'cota grátis acabou por enquanto', teto: 'chegou ao teto', saldo: 'conta sem saldo', so_geral: 'modelo errado no .env', sem_provedor: 'modelo errado no .env' }, QUEM = { anthropic: 'Claude', gemini: 'Gemini' };
+    const us = (v) => `US$ ${v.toFixed(v < 0.1 ? 4 : 2).replace('.', ',')}`, FORA = { sem_chave: 'sem chave', desligado: 'desligado no .env', crianca: 'fora: há acesso de criança', pausa: 'cota grátis acabou por enquanto', teto: 'chegou ao teto', saldo: 'conta sem saldo', so_geral: 'modelo errado no .env', sem_provedor: 'modelo errado no .env', chave: 'chave recusada: confira no .env', projeto: 'projeto recusado pelo Google', modelo: 'o modelo não existe mais', rede: 'sem internet', demorou: 'demorando demais, descansando', fora: 'serviço com problema, descansando' }, QUEM = { anthropic: 'Claude', gemini: 'Gemini' };
     const cerebros = (g, li, lista, quando) => `<h2>IA neste mês</h2>${lista([...Object.entries(QUEM).map(([k, nome]) => { const x = g.provedores[k], f = g[k === 'gemini' ? 'gemini' : 'claude']; return li(nome, `${f ? `${FORA[f] || f}, ` : ''}respondeu ${x.respostas}, falhou ${x.falhas}`, x.falhas > 0 || f === 'teto'); }), li('Última resposta', g.ultimo ? `${QUEM[g.ultimo.provedor]}, ${quando(g.ultimo.em)}` : 'nenhuma desde que ligou'), li('Gasto com o Claude', `${us(g.gasto)} de ${us(g.teto)}`, g.falta <= 0), li('Falta para o teto', us(g.falta)), ...(g.incerto ? [li('Contado sem resposta', us(g.incerto))] : [])])}`;
     const d = await api('GET', '/api/diagnostico'), gb = (b) => `${n1(b / 1e9)} GB`, ha = (ms) => (ms < 5400000 ? `${Math.round(ms / 60000)} min` : ms < 172800000 ? `${Math.round(ms / 3600000)} h` : `${Math.round(ms / 86400000)} dias`), quando = (em) => (em ? `há ${ha(Date.now() - em)}` : 'nunca');
     const A = { ia: 'Claude', gemini: 'Gemini', voz: 'Voz natural', transcricao: 'Transcrição', nuvem: 'Nuvem', aparelhos: 'Aparelhos', clima: 'Previsão do tempo' }, G = { casa: 'Casa', cozinha: 'Cozinha', entretenimento: 'Entretenimento', guia: 'Guia turístico', meteorologista: 'Meteorologista', tradutor: 'Tradutor' }, li = (n, v, ruim) => `<li><div><b>${esc(n)}</b></div><span class="mini ${ruim ? 'erro' : 'fraca'}">${esc(v)}</span></li>`, lista = (l) => `<ul class="lista">${l.join('')}</ul>`;
     abrirFolha('Como a central está', lista([li('Ligada', quando(Date.now() - d.ligadaHa)), li('Memória', `${Math.round(d.memoria / 1e6)} MB`), li('Processador, em média', `${d.cpu}%`), li('Espaço livre', d.discoLivre == null ? 'não sei' : gb(d.discoLivre), d.discoLivre != null && d.discoLivre < 2e9), li('Gravações aqui', gb(d.gravacoes)), li('Banco', d.banco.inteiro ? `inteiro, versão ${d.banco.versao}` : 'com defeito', !d.banco.inteiro), li('Última cópia de segurança', quando(d.copia), !d.copia || Date.now() - d.copia > 172800000), li('Aparelhos sem resposta', `${d.aparelhos.semResposta} de ${d.aparelhos.total}`, d.aparelhos.semResposta > 0), li('Celulares conectados', d.sessoes), li('Conversas guardadas', d.conversas)])
+      + `<h2>Quem respondeu desde que ligou</h2>${lista([['base', 'A própria central'], ['memoria', 'Respostas guardadas'], ['wikipedia', 'Wikipédia'], ['ia', 'IA'], ['nada', 'Ficou sem resposta']].map(([k, nome]) => { const x = d.falas?.[k]; return li(nome, x ? `${x.n} ${x.n === 1 ? 'fala' : 'falas'}, em geral ${x.mediana < 1000 ? `${x.mediana} ms` : `${n1(x.mediana / 1000)} s`}` : 'nenhuma'); }))}`
       + `<h2>IA hoje</h2>${lista([li('Chamadas', `${d.ia.chamadas}${d.ia.falhas ? `, ${d.ia.falhas} com falha` : ''}`), li('Tokens recebidos por ela', `${n1(d.ia.entrada)} (estimativa ${n1(d.ia.estimada)})`), li('Tokens de resposta', n1(d.ia.saida))])}`
       + cerebros(d.cerebros, li, lista, quando)
       + `<h2>Serviços</h2>${lista(Object.keys(A).map((k) => { const x = d.areas[k], mal = x?.falha && x.falha > (x.ok || 0); return li(A[k], !x ? 'sem uso desde que ligou' : mal ? `falhou ${quando(x.falha)} (${x.codigo})` : `bem ${quando(x.ok)}${x.media != null ? `, ${x.media} ms` : ''}`, mal); }))}`

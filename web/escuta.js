@@ -10,10 +10,10 @@ export function sinal(notas = [660, 990], volume = 0.22) {
 }
 
 /**
- * nome(): como ela se chama. janela(): silêncio, em ms, que encerra a conversa. acabou(frase): a pessoa se despediu?
+ * nome(): como ela se chama. janela(): silêncio, em ms, que encerra a conversa. acabou(frase): a pessoa se despediu? entende(frase): já é um pedido completo?
  * aoEncerrar(porque): 'silencio', 'frase' ou 'toque'. aoMudar(estado): { ligada, atento, mudo, local, erro? }.
  */
-export function criarEscuta({ nome, janela = () => 8000, acabou = () => false, aoChamar, aoPedir, aoEncerrar = () => {}, aoMudar, tocar = sinal }) {
+export function criarEscuta({ nome, janela = () => 8000, acabou = () => false, entende = () => false, aoChamar, aoPedir, aoEncerrar = () => {}, aoMudar, tocar = sinal }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, ABRE = 4000;
   // ligada: a pessoa deixou escutando pelo nome. Desligada, o microfone só abre durante a janela de uma conversa começada por um toque.
   let ligada = false, r = null, ate = 0, abrir = false, falhas = 0, timer = null, fecha = null, espera = null, vivo = 0, trava = null, local = false;
@@ -34,17 +34,17 @@ export function criarEscuta({ nome, janela = () => 8000, acabou = () => false, a
   // ---- o microfone
   function comecar() {
     clearTimeout(timer); timer = null; if (!ativa() || r || mudos.size || escondida()) return;
-    const x = r = new SR(), t0 = vivo = Date.now(); let chamado = -1, ruim = false; x.lang = 'pt-BR'; x.continuous = true; x.interimResults = true; if (local) x.processLocally = true;
+    const x = r = new SR(), t0 = vivo = Date.now(); let chamado = -1, ruim = false, guardado = null; /* frase pronta, esperando para ver se cresce */ x.lang = 'pt-BR'; x.continuous = true; x.interimResults = true; if (local) x.processLocally = true;
     x.onstart = () => { if (r !== x) return; vivo = Date.now(); if (abrir) { contar(janela()); estado(); } }; // o silêncio só conta com o microfone aberto
     x.onresult = (e) => {
-      if (r !== x || mudos.size) return; falhas = 0; vivo = Date.now(); clearTimeout(espera);
+      if (r !== x || mudos.size) return; falhas = 0; vivo = Date.now(); clearTimeout(espera); guardado = null;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const { transcript, confidence } = e.results[i][0], t = transcript.trim(); if (!t) continue; const resto = depoisDoNome(t, nome());
         if (resto !== null && chamado !== i && !atento()) { chamado = i; tocar(); aoChamar(); contar(janela()); estado(); }
         if (!atento()) continue; falando(); if (!e.results[i].isFinal) continue;
         const pedido = resto ?? t; if (!pedido) { contar(janela()); continue; } // só o nome: espera o pedido
         if (confidence !== 0) return pedir(pedido);
-        espera = setTimeout(() => { if (r === x && !mudos.size) pedir(pedido); }, 700); // o Chrome do Android marca como final, com nota zero, o que ainda vai crescer
+        guardado = pedido; espera = setTimeout(() => { if (r === x && !mudos.size) pedir(pedido); }, entende(pedido) ? 350 : 700); // o Chrome do Android marca como final, com nota zero, o que ainda vai crescer
       }
     };
     x.onerror = (e) => {
@@ -52,7 +52,8 @@ export function criarEscuta({ nome, janela = () => 8000, acabou = () => false, a
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { const era = ligada; ligada = false; fechar(); clearTimeout(timer); timer = null; soltar(); largar(); return estado(era ? { erro: 'Libere o microfone para eu escutar.' } : {}); }
       if (local && e.error === 'language-not-supported') local = false; else if (e.error !== 'no-speech' && e.error !== 'aborted') { ruim = true; falhas++; }
     };
-    x.onend = () => { if (r !== x) return; r = null; if (!ruim) falhas = Date.now() - t0 < 1000 ? falhas + 1 : 0; agendar(recuo(250)); }; // o navegador para sozinho de tempos em tempos
+    x.onend = () => { if (r !== x) return; r = null; if (guardado && atento() && !mudos.size) return pedir(guardado); // o Chrome fechou antes da espera: a frase já estava inteira
+      if (!ruim) falhas = Date.now() - t0 < 1000 ? falhas + 1 : 0; agendar(recuo(250)); }; // o navegador para sozinho de tempos em tempos
     try { x.start(); } catch { r = null; falhas++; agendar(recuo(500)); }
   }
   const largar = () => { trava?.release?.().catch(() => {}); trava = null; };
