@@ -43,6 +43,8 @@ export const MIGRACOES = [
   (db) => db.exec(`CREATE TABLE IF NOT EXISTS vozes (pessoa TEXT PRIMARY KEY REFERENCES pessoas(id), criada INTEGER NOT NULL, dados TEXT NOT NULL);`),
   // 7: o acesso da escuta em segundo plano mora junto com o da Siri, mas cada um só abre a própria porta. "usado" faz vencer o que foi esquecido.
   (db) => { const tem = db.prepare('PRAGMA table_info(atalhos)').all().map((c) => c.name); for (const [n, t] of [['tipo', "TEXT NOT NULL DEFAULT 'siri'"], ['usado', 'INTEGER']]) if (!tem.includes(n)) db.exec(`ALTER TABLE atalhos ADD COLUMN ${n} ${t}`); },
+  // 8: o que a central aprendeu a responder ('sabe') e o que ficou sem resposta ('falta'), por pessoa. Pergunta e resposta vão cifradas em "dados"; não vai para a cópia de segurança.
+  (db) => db.exec(`CREATE TABLE IF NOT EXISTS aprendidos (id TEXT PRIMARY KEY, pessoa TEXT NOT NULL REFERENCES pessoas(id), tipo TEXT NOT NULL, em INTEGER NOT NULL, usado INTEGER NOT NULL, vezes INTEGER NOT NULL DEFAULT 0, dados TEXT NOT NULL); CREATE INDEX IF NOT EXISTS i_apr ON aprendidos(pessoa, tipo);`),
 ];
 
 /** Abre só para ler, confere por dentro e devolve a versão. Lança erro se o arquivo não for um banco inteiro da central. */
@@ -55,10 +57,10 @@ export function conferirBanco(arquivo) {
   } finally { db.close(); }
 }
 
-/** Tira as conversas, as tarefas e as vozes de uma CÓPIA do banco, sem deixar resto nas páginas livres. Nunca chame com o banco em uso. */
+/** Tira as conversas, as tarefas, as vozes e o que foi aprendido de uma CÓPIA do banco, sem deixar resto nas páginas livres. Nunca chame com o banco em uso. */
 export function semConversas(copia) {
   const db = new DatabaseSync(copia);
-  try { const l = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversas','tarefas','vozes','ajustes')").all(); if (l.length) db.exec(`PRAGMA journal_mode=DELETE; ${l.map((x) => (x.name === 'ajustes' ? "DELETE FROM ajustes WHERE chave LIKE 'respostas:%';" : `DELETE FROM ${x.name};`)).join(' ')} VACUUM`); } finally { db.close(); }
+  try { const l = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversas','tarefas','vozes','aprendidos')").all(); if (l.length) db.exec(`PRAGMA journal_mode=DELETE; ${l.map((x) => `DELETE FROM ${x.name};`).join(' ')} VACUUM`); } finally { db.close(); }
 }
 
 /** Falhou no meio: volta tudo. O próprio SQLite pode já ter voltado. (db.isTransaction não serve: só existe a partir do Node 22.16.) */

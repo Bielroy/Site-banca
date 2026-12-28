@@ -21,7 +21,7 @@ import { erro, diaLocal } from './util.js';
 import { buscaWeb, contarBuscas, fontesDe } from './internet.js';
 import { recortar, motivoDe, PAUSAS } from './ia.js';
 import { cala } from '../comum/encerrar.js';
-import { duravel, respostaBoa, independente, refazer } from '../comum/mesma.js';
+import { duravel, respostaBoa, independente, refazer, erradoIsso } from '../comum/mesma.js';
 import { seguimento } from '../comum/roteador.js';
 import { criarRegistro } from './registro.js';
 
@@ -258,7 +258,12 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     frase = depoisDoNome(frase, nome(), true) || frase;
     if (!palpite && cala(frase) && !rotinaDaFrase(frase, casa.rotinas())) { c.quis = c.opcoes = c.pendente = null; return { texto: 'Certo, parei.', calar: true, humor: 'neutro' }; }
     if (/\b(me matar|suicid\w+|tirar (a )?minha (propria )?vida|(nao (quero|aguento) mais|cansei de) viver|quero morrer)\b/.test(limpar(frase))) return { texto: 'Sinto muito que esteja tão difícil. Você não precisa passar por isso sem ajuda: ligue agora para o CVV, no 188. É de graça e atende a qualquer hora. Se houver perigo, ligue 192. E chame alguém de confiança para ficar com você.', humor: 'atento' };
-    const outraVez = palpite ? null : refazer(frase); if (outraVez) { const f = outraVez.resto || (Date.now() - (c.geral?.em || 0) < 1800000 ? c.geral.frase : null); if (!f) return { texto: 'Pesquisar o quê?', humor: 'duvida' }; frase = crua = f; }
+    let outraVez = palpite ? null : refazer(frase), antesDisso = '';
+    if (!palpite && !outraVez && c.geral?.texto && c.geral.texto === c.mem.ultimaFala && Date.now() - c.geral.em < 300000 && erradoIsso(frase)) { // "isso está errado": apaga e procura outra resposta
+      const { frase: f, id: velha } = c.geral; if (velha) lembradas.tirar(pessoa.id, velha); c.geral = null; if (!ia.rota({ pessoa, frase: f, ag: agente(PADRAO) }).ordem.length) { if (velha) lembradas.faltou(pessoa.id, f); return { texto: velha ? 'Apaguei essa resposta. Sem a IA, não tenho outra: você pode me ensinar em Ajustes, "O que aprendi".' : 'Tem razão, posso ter errado. Sem a IA, não tenho outra resposta.', humor: 'atento' }; }
+      outraVez = { resto: f }; antesDisso = velha ? 'Apaguei aquela e perguntei de novo. ' : 'Perguntei de novo. ';
+    }
+    if (outraVez) { const f = outraVez.resto || (Date.now() - (c.geral?.em || 0) < 1800000 ? c.geral.frase : null); if (!f) return { texto: 'Pesquisar o quê?', humor: 'duvida' }; frase = crua = f; }
     if (!palpite) {
       const q = c.quis && Date.now() - c.quis.em < QUIS ? c.quis : null, t = limpar(frase).replace(/,/g, ''), ens = c.ensinada && Date.now() - c.ensinada.em < QUIS ? c.ensinada.f : null; c.quis = c.ensinada = null;
       if (ens && (NAO.test(t) || /^(desfaz|desfazer)$/.test(t)) && frases.tirar(pessoa.id, ens) && NAO.test(t)) return { texto: `Esqueci que "${ens}" era isso. O que você queria?`, humor: 'duvida' };
@@ -276,14 +281,20 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     } else crua = palpite.dita;
     const ord = !palpite && c.opcoes && ORDEM.exec(limpar(frase)), op = palpite ? null : ord ? c.opcoes['pstq'.indexOf(ord[1])] : escolher(frase, c.opcoes); if (op) crua = frase = op;
     const fixo = () => (c.agente?.fixo && Date.now() - c.agente.em < 900000 ? agente(c.agente.id) : null);
+    const dita = () => depoisDoNome(crua, nome(), true) || crua;
     const fecha = ({ passageiro, leuInternet, gemini, pura, resolvida, ...r }, guarda = r.texto) => {
+      if (r.via === 'nada' && !palpite && !fixo() && lembradas.ligado(pessoa.id) && duravel(dita()) && !ia.daCasa(dita())) lembradas.faltou(pessoa.id, dita()); // fica na lista "não soube", para ensinar depois
+      if (antesDisso && r.via !== 'nada') r.texto = antesDisso + r.texto;
       if (!r.muda) c.mem.ultimaFala = r.texto; delete r.muda; /* "certo, deixei como estava" não é o que ela quer que repita */ c.tela = r.pendencia ? { id: r.pendencia.id } : null; if (fixo()) c.agente.em = Date.now(); else if (r.ag) c.agente = { id: r.ag.id, fixo: false, em: Date.now() };
       if (r.cena && !r.tarefa && (sessao || origem === SEGUNDO_PLANO || origem === 'siri') /* pedida com a tela apagada: fica esperando a pessoa abrir */ && r.cena.passos.length > 1) r.tarefa = tarefas.comecar(pessoa.id, r.ag?.id || 'cozinha', { tipo: 'cena', cena: r.cena, passo: 0 });
       if (!passageiro) conversas.guardar(conversa, { eu: crua, ela: guarda, ...(leuInternet ? { web: true } : {}), ...(gemini ? { gemini: true } : {}) }); return r; // falha, aviso de limite e cumprimento não viram fala da assistente
     };
     // Uma pergunta de conhecimento terminou: guarda, se for das que não mudam, e "ele" passa a ser o assunto, não o aparelho de antes.
-    const dita = () => depoisDoNome(crua, nome(), true) || crua, soube = (r, de) => { const crua = dita(); c.geral = { frase: crua, em: Date.now() }; if (!fixo() && duravel(crua) && !ia.daCasa(crua) && respostaBoa(r.texto) && !ia.citaNomes(r.texto) && !r.cena && conversas.existe(conversa)) lembradas.guardar(pessoa.id, crua, { texto: r.texto, de, ...(r.fontes ? { fontes: r.fontes } : {}), ag: r.ag?.id || PADRAO }); return r; };
-    const lembro = () => { const crua = dita(); const x = outraVez || fixo() || ia.daCasa(crua) ? null : lembradas.achar(pessoa.id, crua); if (!x) return null; c.geral = { frase: crua, em: Date.now() }; return { texto: x.texto, ...(x.fontes ? { fontes: x.fontes, leuInternet: true } : {}), ...(x.de === 'claude' ? {} : { gemini: true }), ag: agente(x.ag) || agente(PADRAO), via: 'memoria' }; };
+    const soube = (r, de) => {
+      const crua = dita(); c.geral = { frase: crua, em: Date.now(), texto: antesDisso + r.texto, id: null };
+      if (!fixo() && lembradas.ligado(pessoa.id) && duravel(crua) && !ia.daCasa(crua) && respostaBoa(r.texto) && !ia.citaNomes(r.texto) && !r.cena && conversas.existe(conversa)) c.geral.id = lembradas.guardar(pessoa.id, crua, { texto: r.texto, de, ...(r.fontes ? { fontes: r.fontes } : {}), ag: r.ag?.id || PADRAO }); return r;
+    };
+    const lembro = () => { const crua = dita(), x = outraVez || fixo() || !lembradas.ligado(pessoa.id) || ia.daCasa(crua) ? null : lembradas.achar(pessoa.id, crua); if (!x) return null; c.geral = { frase: crua, em: Date.now(), texto: x.texto, id: x.id }; return { texto: x.texto, ...(x.fontes ? { fontes: x.fontes, leuInternet: true } : {}), ...(['claude', 'pessoa'].includes(x.de) ? {} : { gemini: true }), ag: agente(x.ag) || agente(PADRAO), via: 'memoria' }; };
     const nota = anotar(pessoa, frase); if (nota) return nota.esqueceu ? nota : fecha({ texto: nota }); // o próprio "esquece tudo" também não fica
     const aps = casa.listar(pessoa), resposta = !palpite && /^(sim|isso|quero|claro|pode|pode ser|por favor|sim por favor|nao|bora)$/.test(limpar(frase).replace(/,/g, '')) && !c.pendente && !c.opcoes, ultimo = conversa.turnos.at(-1), rot = pode(pessoa, 'rotinas') ? casa.rotinas().filter((r) => r.ativa) : [], semNome = limpar(frase).replace(new RegExp(`[ ,]+${limpar(nome()).replace(/[^a-z0-9 -]/g, '')}$`), '');
     const daRotina = rotinaDaFrase(frase, rot) ? frase : rotinaDaFrase(semNome, rot) ? semNome : null; let assunto = null, direto = false, wiki = null; // direto: já se sabe que é pergunta geral; não passa pelos comandos
@@ -349,15 +360,15 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     else {
       const id = escolherAgente(frase, c.agente), ag = emCondicao(agente(id), pessoa) ? agente(id) : agente(PADRAO), { falta } = ia.rota({ pessoa, frase: crua, ag, turnos: conversa.turnos });
       const receitas = palpite && frase === INTENCOES.receitas.diz, semCozinha = receitas && ia.rota({ pessoa, frase: 'receita de lasanha', ag: agente('cozinha') }).falta, pal = receitas ? { texto: `${semCozinha === 'sem_chave' ? 'Sem a IA ligada, eu só sei' : semCozinha ? 'Sem a IA agora, eu só sei' : 'Eu sei'} de cor: ${SEI_DE_COR.join(', ')}.${semCozinha ? '' : ' Outras eu também monto: é só pedir.'}`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true } : direto || palpite || e.motivo === 'rotina' || (assunto && !['cozinha', 'meteorologista'].includes(assunto)) || soTraduz(frase) || fixo()?.id === 'tradutor' || /\b(amanha|mais tarde|daqui)\b.*\b(liga|desliga|apaga|acende)|\b(liga|desliga|apaga|acende)\b.*\b(amanha|mais tarde|daqui)\b/.test(limpar(frase)) ? null : palpitar({ pessoa, frase, aps, c, comIA: !falta || PAUSAS.includes(falta), veACasa: temClaude(ag) });
+      const sabida = pal?.vai || (pal && !pal.opcoes) || direto || palpite ? null : lembro(); if (sabida) c.quis = null; // já aprendi exatamente esta pergunta: vale mais que um "você quis dizer?"
       if (pal?.vai) return pensar({ pessoa, sessao, frase: pal.vai, origem, sinal, palpite: { dita: crua } });
-      if (pal) r = pal;
+      if (sabida) r = sabida; else if (pal) r = pal;
       else if (falta && pedeCena(frase)) r = { texto: `${falta === 'sem_chave' ? 'Sem a IA ligada' : 'Sem a IA agora'}, eu só sei de cor: ${SEI_DE_COR.join(', ')}.`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true };
       else if (falta && e.motivo === 'rotina') r = { texto: 'Para automatizar, crie uma rotina na aba Rotinas.' };
       else if (['sem_chave', 'teto', 'saldo', 'privado', ...PAUSAS].includes(falta) && (ag.id === PADRAO || !ag.exigeIA)) { const l = ag.id === PADRAO || !ag.exemplos.length ? dicas(pessoa, aps) : ag.exemplos; r = { via: 'nada', texto: `${(PAUSAS.includes(falta) ? porque(falta, pessoa) : null) || MOTIVO[falta] || 'Essa eu ainda não sei responder sem a IA ligada.'} Dá para dizer, por exemplo: ${l.map((x) => `"${x}"`).join(', ').replace(/, ([^,]*)$/, ' ou $1')}.`, sugestoes: l, ag, humor: 'duvida', passageiro: true, ...(parecePergunta(frase) && vaiAInternet(pessoa) ? { links: [linkDeBusca(frase)] } : {}) }; }
-      else if (!direto && lembro()) r = lembro();
       else {
         r = await perguntar({ pessoa, sessao, frase: crua, conversa: outraVez ? { ...conversa, turnos: [] } : conversa, ag, sinal }); const { pura, falhou, resolvida } = r;
-        if (pura) soube(r, pura); else if (r.gemini) c.geral = { frase: crua, em: Date.now() };
+        if (pura) soube(r, pura); else if (r.gemini) c.geral = { frase: dita(), em: Date.now(), texto: antesDisso + r.texto, id: null };
         if (falhou && falhou !== 'cancelado') { // a IA não veio: a Wikipédia, o palpite da base e, só então, o motivo
           const q = wiki?.tarde ? await wiki.tarde() : wiki, b = q?.achou ? null : direto || soTraduz(frase) || fixo() ? null : palpitar({ pessoa, frase, aps, c, comIA: true }); /* só o que é mesmo daqui: chute sobre pergunta geral é pior que o motivo */
           if (b?.vai) { resolvida?.(); return pensar({ pessoa, sessao, frase: b.vai, origem, palpite: { dita: crua } }); }
@@ -381,5 +392,10 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     if (!r.ok) { registro.falha('transcricao', { status: r.status }); throw erro(502, 'Não consegui transcrever agora.'); }
     registro.ok('transcricao', Date.now() - t0); return (await r.json()).text || '';
   }
-  return { conversar, transcrever, nome };
+  /** Ajustes > O que aprendi: pergunta à IA uma das que ficaram sem resposta. Só no toque da pessoa, na cota dela. */
+  async function pesquisarFalta(pessoa, id) {
+    const x = lembradas.ver(pessoa.id, id); if (x?.tipo !== 'falta') throw erro(404, 'Essa pergunta não está mais na lista.'); const frase = x.jeitos[0], { pura, resolvida, texto, falhou } = await perguntar({ pessoa, sessao: null, frase, conversa: { turnos: [] }, ag: agente(PADRAO) }); resolvida?.();
+    if (!pura || !respostaBoa(texto) || ia.citaNomes(texto)) throw erro(502, falhou || !texto ? texto : `A resposta não ficou boa para guardar: "${texto.slice(0, 200)}"`); lembradas.guardar(pessoa.id, frase, { texto, de: pura }); return { texto };
+  }
+  return { conversar, transcrever, nome, pesquisarFalta };
 }

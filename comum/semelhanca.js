@@ -56,6 +56,24 @@ export function criarIndice(exemplos = exemplosDaBase()) {
     perto(a, b) { const x = a instanceof Map ? a : vetor(a), y = b instanceof Map ? b : vetor(b); let s = 0; for (const [n, p] of x) s += p * (y.get(n) || 0); return s; },
   };
 }
+/**
+ * Um segundo espaço de pontos, vazio no começo, para o que a central aprende. Separado do de cima de propósito: aqui só há pergunta e resposta, nunca intenção da casa.
+ * Cada frase entra ou sai sozinha, sem refazer o resto. O peso de cada traço (quanto mais raro, mais vale) é calculado na hora da busca.
+ */
+export function criarIndiceVivo() {
+  const onde = new Map(), pontos = new Map(); // traço -> Map(ponto -> peso); ponto -> [[traço, peso]]
+  const vetorDe = (t) => { const m = new Map(); tracos(limpar(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean), (x, p) => m.set(x, (m.get(x) || 0) + p)); return m; }, raro = (x) => Math.log(1 + pontos.size / ((onde.get(x)?.size || 0) + 1)) + 0.1;
+  function tirar(id) { const l = pontos.get(id); if (!l) return false; for (const [x] of l) { const m = onde.get(x); m.delete(id); if (!m.size) onde.delete(x); } return pontos.delete(id); }
+  return {
+    por(id, texto) { tirar(id); const l = [...vetorDe(texto)]; pontos.set(id, l); for (const [x, p] of l) { const m = onde.get(x); if (m) m.set(id, p); else onde.set(x, new Map([[id, p]])); } }, tirar,
+    /** Os pontos mais perto: [{ id, nota }], nota de 0 a 1. */
+    buscar(texto, max = 5) {
+      const v = [...vetorDe(texto)].map(([x, p]) => [x, p * raro(x)]), soma = new Map(); let q = 0; for (const [x, w] of v) { q += w * w; const m = onde.get(x); if (m) { const r = raro(x); for (const [id, p] of m) soma.set(id, (soma.get(id) || 0) + w * p * r); } } if (!q) return [];
+      const fortes = [...soma].sort((a, b) => b[1] - a[1]).slice(0, 60); return fortes.map(([id, s]) => { let n = 0; for (const [x, p] of pontos.get(id)) n += (p * raro(x)) ** 2; return { id, nota: s / Math.sqrt(q * n) }; }).sort((a, b) => b.nota - a.nota).slice(0, max);
+    },
+    get tamanho() { return pontos.size; },
+  };
+}
 let pronto = null;
 /** O índice da base, montado uma vez, na primeira frase difícil (ou logo depois de ligar). */
 export const indice = () => (pronto ||= criarIndice());
