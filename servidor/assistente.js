@@ -10,7 +10,7 @@ import { agente, cara, chamado, listaAgentes, escolherAgente, porAssunto, soTrad
 import { perguntaTempo, responderTempo } from '../comum/clima.js';
 import { FONTE, partirCidade } from './clima.js';
 import { conta } from '../comum/conta.js';
-import { perguntaMundo, parecePergunta } from '../comum/pergunta.js';
+import { perguntaMundo, parecePergunta, querSaber } from '../comum/pergunta.js';
 import { cruzamento, cruzar, pedeOpiniao, USA_TEMPO } from '../comum/cruzar.js';
 import { adivinhar } from '../comum/semelhanca.js';
 import { INTENCOES } from '../comum/exemplos.js';
@@ -36,6 +36,7 @@ const FERRAMENTAS = [
   { name: 'consultar_costumes', description: 'O que a central aprendeu sobre os horários da casa, com sugestões e avisos de agora. Não diz quem fez.', input_schema: { type: 'object', properties: {} } },
   { name: 'prever_tempo', description: 'Tempo de agora e previsão de 7 dias só para a cidade da casa. Números de um serviço de meteorologia; o que vier vazio você não sabe.', input_schema: { type: 'object', properties: {} } },
 ];
+const ESTUDA = /^(?:(?:por favor|agora),? )*(?:(?:estuda|estude|estudar)(?: um pouco)?(?: (?:sobre|a respeito de))?|(?:aprende|aprenda|l[eê]|leia)(?: tudo| mais)? (?:sobre|a respeito de)) (?:o |a |os |as )?(.{2,80})$/i;
 const TROCAS = 2; // quantas vezes um pedido pode mudar de agente; nunca volta a quem já passou a vez
 const passarPara = (l) => ({ name: 'passar_para', description: `Passa este pedido para outro agente, quando não é com você. Use sozinho, sem responder antes. ${l.map((a) => `${a.id}: ${a.faz}`).join(' | ')}`, input_schema: { type: 'object', properties: { agente: { type: 'string', enum: l.map((a) => a.id) } }, required: ['agente'] } });
 const RETOMAR = /^(vamos )?(continua|continuar|continue|retoma|retomar|retome|volta|voltar|segue|seguir)( (com )?(a|o) (receita|tarefa|conversa|pedido|que (a gente )?(estava|estavamos|tava) fazendo))?( (de|do|pra|para|no|a partir de)? ?(onde|ponto (em )?que|ponto onde) (a gente |nos |eu |voce )?(parou|paramos|parei|estava|estavamos|tava))?$|^(o que|tem algo|tem alguma coisa) (que )?(ficou|ta|esta) (parad[oa]|pendente|pela metade)$/;
@@ -56,7 +57,7 @@ export function semTela(r) {
   const t = r.texto.replace('Toque para abrir.', 'Para tocar, peça com a central aberta.'), faltam = (r.opcoes || []).filter((o) => !t.includes(o)); return faltam.length ? `${t} ${faltam.join(', ou ')}?` : t;
 }
 
-export function criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos = null, env = process.env, registro = criarRegistro() }) {
+export function criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, saber, cerebro, estudo, habitos = null, env = process.env, registro = criarRegistro() }) {
   const nome = () => db.ajuste('nome', 'Jarvis');
 
   function fraseEnergia(filtro, periodo) {
@@ -170,7 +171,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
   function anotar(pessoa, frase) {
     const k = `notas:${pessoa.id}`, l = db.ajuste(k, []), t = limpar(frase);
     if (/^(o que|que coisas) (voce |vc )?(lembra|sabe|guardou|anotou) (de|sobre) mim$/.test(t)) return l.length ? `Você me pediu para lembrar: ${l.join('; ')}.` : 'Você ainda não me pediu para lembrar de nada.';
-    if (/^(esquece|apaga) (tudo|tudo que voce (sabe|lembra)|minhas anotacoes|o que voce (sabe|lembra))( de mim| sobre mim)?$/.test(t)) { db.ajustar(k, []); db.ajustar(`apelidos:${pessoa.id}`, {}); conversas.esquecer(pessoa.id); tarefas.esquecer(pessoa.id); frases.esquecer(pessoa.id); lembradas.esquecer(pessoa.id); return { texto: 'Apaguei suas anotações, nossas conversas, as respostas guardadas e os jeitos de falar que aprendi com você.', esqueceu: true }; }
+    if (/^(esquece|apaga) (tudo|tudo que voce (sabe|lembra)|minhas anotacoes|o que voce (sabe|lembra))( de mim| sobre mim)?$/.test(t)) { db.ajustar(k, []); db.ajustar(`apelidos:${pessoa.id}`, {}); conversas.esquecer(pessoa.id); tarefas.esquecer(pessoa.id); frases.esquecer(pessoa.id); lembradas.esquecer(pessoa.id); estudo.esquecer(pessoa.id); return { texto: 'Apaguei suas anotações, nossas conversas, as respostas guardadas e os jeitos de falar que aprendi com você.', esqueceu: true }; }
     if (/^(quais|que|quantas|quantos|mostra|lista)( sao)?( as| os)? (frases|jeitos|jeitos de falar) (que )?(voce |vc )?(aprendeu|guardou|sabe)( comigo| de mim| meus)?$/.test(t)) { const f = frases.ler(pessoa.id); return f.length ? `Aprendi ${f.length === 1 ? 'um jeito seu' : `${f.length} jeitos seus`}. ${f.length > 5 ? 'Os últimos: ' : ''}${f.slice(-5).map((x) => `"${x.f}" é "${x.diz}"`).join('; ')}.` : 'Ainda não aprendi nenhum jeito seu de falar. Eu aprendo quando você confirma um "você quis dizer".'; }
     if (/^(esquece|apaga) (as|todas as|os|todos os) (frases|jeitos|jeitos de falar)( que (voce |vc )?(aprendeu|guardou))?( comigo)?$/.test(t)) { frases.esquecer(pessoa.id); db.ajustar(`apelidos:${pessoa.id}`, {}); return 'Esqueci os jeitos de falar que aprendi com você.'; }
     if (/^(esquece|apaga) (essa|a ultima|esta|esse|o ultimo) (frase|jeito|jeito de falar)$/.test(t)) { const u = frases.ultima(pessoa.id); if (!u) return 'Não tem frase sua guardada.'; frases.tirar(pessoa.id, u.f); return `Esqueci: "${u.f}".`; }
@@ -260,7 +261,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     if (/\b(me matar|suicid\w+|tirar (a )?minha (propria )?vida|(nao (quero|aguento) mais|cansei de) viver|quero morrer)\b/.test(limpar(frase))) return { texto: 'Sinto muito que esteja tão difícil. Você não precisa passar por isso sem ajuda: ligue agora para o CVV, no 188. É de graça e atende a qualquer hora. Se houver perigo, ligue 192. E chame alguém de confiança para ficar com você.', humor: 'atento' };
     let outraVez = palpite ? null : refazer(frase), antesDisso = '';
     if (!palpite && !outraVez && c.geral?.texto && c.geral.texto === c.mem.ultimaFala && Date.now() - c.geral.em < 300000 && erradoIsso(frase)) { // "isso está errado": apaga e procura outra resposta
-      const { frase: f, id: velha } = c.geral; if (velha) lembradas.tirar(pessoa.id, velha); c.geral = null; if (!ia.rota({ pessoa, frase: f, ag: agente(PADRAO) }).ordem.length) { if (velha) lembradas.faltou(pessoa.id, f); return { texto: velha ? 'Apaguei essa resposta. Sem a IA, não tenho outra: você pode me ensinar em Ajustes, "O que aprendi".' : 'Tem razão, posso ter errado. Sem a IA, não tenho outra resposta.', humor: 'atento' }; }
+      const { frase: f, id: velha, estudo: lida } = c.geral; if (velha) lembradas.tirar(pessoa.id, velha); if (lida) saber.recusar(pessoa.id, lida); c.geral = null; if (!ia.rota({ pessoa, frase: f, ag: agente(PADRAO) }).ordem.length) { if (velha) lembradas.faltou(pessoa.id, f); return { texto: velha ? 'Apaguei essa resposta. Sem a IA, não tenho outra: você pode me ensinar em Ajustes, "O que aprendi".' : 'Tem razão, posso ter errado. Sem a IA, não tenho outra resposta.', humor: 'atento' }; }
       outraVez = { resto: f }; antesDisso = velha ? 'Apaguei aquela e perguntei de novo. ' : 'Perguntei de novo. ';
     }
     if (outraVez) { const f = outraVez.resto || (Date.now() - (c.geral?.em || 0) < 1800000 ? c.geral.frase : null); if (!f) return { texto: 'Pesquisar o quê?', humor: 'duvida' }; frase = crua = f; }
@@ -291,10 +292,15 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     };
     // Uma pergunta de conhecimento terminou: guarda, se for das que não mudam, e "ele" passa a ser o assunto, não o aparelho de antes.
     const soube = (r, de) => {
-      const crua = dita(); c.geral = { frase: crua, em: Date.now(), texto: antesDisso + r.texto, id: null };
+      const crua = dita(); c.geral = { frase: crua, em: Date.now(), texto: antesDisso + r.texto, id: null, ...(['estudo', 'cerebro'].includes(de) ? { estudo: r.texto } : {}) }; if (!['estudo', 'cerebro'].includes(de)) estudo.depois(pessoa, crua); // lê com calma o que está em volta
       if (!fixo() && lembradas.ligado(pessoa.id) && duravel(crua) && !ia.daCasa(crua) && respostaBoa(r.texto) && !ia.citaNomes(r.texto) && !r.cena && conversas.existe(conversa)) c.geral.id = lembradas.guardar(pessoa.id, crua, { texto: r.texto, de, ...(r.fontes ? { fontes: r.fontes } : {}), ag: r.ag?.id || PADRAO }); return r;
     };
-    const lembro = () => { const crua = dita(), x = outraVez || fixo() || !lembradas.ligado(pessoa.id) || ia.daCasa(crua) ? null : lembradas.achar(pessoa.id, crua); if (!x) return null; c.geral = { frase: crua, em: Date.now(), texto: x.texto, id: x.id }; return { texto: x.texto, ...(x.fontes ? { fontes: x.fontes, leuInternet: true } : {}), ...(['claude', 'pessoa'].includes(x.de) ? {} : { gemini: true }), ag: agente(x.ag) || agente(PADRAO), via: 'memoria' }; };
+    const lembro = () => { const crua = dita(), x = outraVez || fixo() || !lembradas.ligado(pessoa.id) || ia.daCasa(crua) ? null : lembradas.achar(pessoa.id, crua); if (!x) return null; c.geral = { frase: crua, em: Date.now(), texto: x.texto, id: x.id, ...(['estudo', 'cerebro'].includes(x.de) ? { estudo: x.texto } : {}) }; return { texto: x.texto, ...(x.fontes ? { fontes: x.fontes, leuInternet: true } : {}), ...(['claude', 'pessoa'].includes(x.de) ? {} : { gemini: true }), ag: agente(x.ag) || agente(PADRAO), via: 'memoria' }; };
+    /** O que já li responde? É na hora e sem internet. */
+    const li = () => { const x = outraVez || fixo() ? null : estudo.jaSei(pessoa, dita()); return x ? soube({ texto: x.texto, fontes: x.fontes, leuInternet: true, gemini: true, ag: agente(PADRAO), via: 'estudo' }, 'estudo') : null; };
+    /** Lê agora (e, com o cérebro local ligado, pensa sobre o que leu). */
+    const estudaJa = async (ler = true) => { if (fixo()) return null; const x = await estudo.agora(pessoa, dita(), { sinal, ler }).catch((e) => { if (e.code !== 'cancelado') registro.falha('estudo', e); return null; }); return x ? soube({ texto: x.texto, fontes: x.fontes, leuInternet: true, gemini: true, ag: agente(PADRAO), via: x.de }, x.de) : null; };
+    const pedeEstudo = palpite ? null : ESTUDA.exec(dita()); if (pedeEstudo) { c.opcoes = c.pendente = null; return fecha({ ...(await estudar(pessoa, pedeEstudo[1])), passageiro: true }); }
     const nota = anotar(pessoa, frase); if (nota) return nota.esqueceu ? nota : fecha({ texto: nota }); // o próprio "esquece tudo" também não fica
     const aps = casa.listar(pessoa), resposta = !palpite && /^(sim|isso|quero|claro|pode|pode ser|por favor|sim por favor|nao|bora)$/.test(limpar(frase).replace(/,/g, '')) && !c.pendente && !c.opcoes, ultimo = conversa.turnos.at(-1), rot = pode(pessoa, 'rotinas') ? casa.rotinas().filter((r) => r.ativa) : [], semNome = limpar(frase).replace(new RegExp(`[ ,]+${limpar(nome()).replace(/[^a-z0-9 -]/g, '')}$`), '');
     const daRotina = rotinaDaFrase(frase, rot) ? frase : rotinaDaFrase(semNome, rot) ? semNome : null; let assunto = null, direto = false, wiki = null; // direto: já se sabe que é pergunta geral; não passa pelos comandos
@@ -326,9 +332,9 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       // Pergunta sobre o mundo: o que já guardei, a Wikipédia e, por último, a IA. A ordem é a mesma com ou sem chave.
       const w = traduz || direto ? null : perguntaMundo(palpite ? frase : crua.replace(new RegExp(`^\\s*(?:(?:oi|ei|ol[aá]|ok|hey|bom dia|boa tarde|boa noite|${nome().replace(/[^\p{L}\p{N} ]/gu, '')})[\\s,!.]+)*`, 'iu'), '')), daCasa = w && ` ${limpar(w.termo)} `, local = w && aps.some((a) => [a.nome, a.comodo].some((x) => x && limpar(x).length > 3 && daCasa.includes(` ${limpar(x)} `)));
       if (w && !local && (w.tipo !== 'sobre' || (adivinhar(frase).nivel !== 'certo' && interpretar(frase, aps, {}, structuredClone(c.mem)).tipo === 'nao_entendi'))) {
-        solta(); const m = lembro(); if (m) return fecha(m); const temIA = ia.rota({ pessoa, frase: crua, ag: agente(PADRAO), turnos: conversa.turnos }).ordem.length > 0;
+        solta(); const m = lembro() || li(); if (m) return fecha(m); const temIA = ia.rota({ pessoa, frase: crua, ag: agente(PADRAO), turnos: conversa.turnos }).ordem.length > 0;
         if (!temIA || (vaiAInternet(pessoa) && !outraVez)) { const p = mundo(pessoa, w, { denovo: !!outraVez }); wiki = temIA ? await Promise.race([p, new Promise((ok) => { setTimeout(ok, 2500, null).unref(); })]) : await p; } // com IA à mão, não espera a Wikipédia além disso
-        if (wiki?.achou) return fecha(soube({ ...wiki, gemini: !ia.daCasa(crua) }, 'wikipedia')); if (!temIA) return fecha(wiki); direto = true; wiki ||= { tarde: () => mundo(pessoa, w) };
+        if (wiki?.achou) return fecha(soube({ ...wiki, gemini: !ia.daCasa(crua) }, 'wikipedia')); const est = !outraVez && (!temIA || await cerebro.vivo()) ? await estudaJa() : null; if (est) return fecha(est); if (!temIA) return fecha(wiki); direto = true; wiki ||= { tarde: () => mundo(pessoa, w) };
       }
       assunto ||= porAssunto(frase); if (assunto === PADRAO) assunto = null;
     }
@@ -338,6 +344,8 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     // "como tá a conta de luz" parece pergunta de aparelho e "onde corto gasto de luz" parece consumo: a semelhança desempata, mas só para responder ou perguntar.
     if (!palpite && !daRotina && e.tipo === 'consulta' && ['estado', 'energia'].includes(e.sobre)) { const p = adivinhar(frase, { serve: (id) => serve(id, aps, pessoa) }), raiz = p.id?.split('.')[0]; if (p.nota >= 0.65 && raiz !== e.sobre && !['ligados', 'tempo', 'estado'].includes(raiz) && (e.sobre === 'estado' || raiz === 'cruz')) e.tipo = 'nao_entendi'; }
     if (assunto && e.tipo === 'consulta' && e.sobre === 'habitos') e.tipo = 'nao_entendi'; // "sugestão de filme" não é costume da casa
+    // "Quem projetou Brasília" não é "projeta na TV": pergunta de conhecimento, que não cita nada daqui, não vira pergunta sobre aparelho.
+    const saberDoMundo = !palpite && !daRotina && !direto && !assunto && !outraVez && !fixo() && querSaber(frase) && !soTraduz(frase) && !pedeCena(frase) && duravel(dita()) && !ia.daCasa(dita()); if (saberDoMundo && (e.tipo === 'pergunta' || e.motivo === 'rotina')) { e.tipo = 'nao_entendi'; e.motivo = null; e.opcoes = null; }
     c.opcoes = e.tipo === 'pergunta' ? e.opcoes : null; c.pendente = e.tipo === 'pergunta' && e.opcoes.length === 1 ? e.opcoes[0] : null;
     let r; const jeitos = db.ajuste(`apelidos:${pessoa.id}`, {}), dito = limpar(frase), sabido = e.tipo === 'nao_entendi' && Object.hasOwn(jeitos, dito) && casa.aparelho(jeitos[dito].aparelhoId) ? jeitos[dito] : null;
     if (c.novo && /^(nao|errado|nao era isso|desfaz|desfazer|nada a ver)\b/.test(dito) && Date.now() - c.novo.em < 180000) { delete jeitos[c.novo.t]; db.ajustar(`apelidos:${pessoa.id}`, jeitos); } c.novo = null;
@@ -360,9 +368,12 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     else {
       const id = escolherAgente(frase, c.agente), ag = emCondicao(agente(id), pessoa) ? agente(id) : agente(PADRAO), { falta } = ia.rota({ pessoa, frase: crua, ag, turnos: conversa.turnos });
       const receitas = palpite && frase === INTENCOES.receitas.diz, semCozinha = receitas && ia.rota({ pessoa, frase: 'receita de lasanha', ag: agente('cozinha') }).falta, pal = receitas ? { texto: `${semCozinha === 'sem_chave' ? 'Sem a IA ligada, eu só sei' : semCozinha ? 'Sem a IA agora, eu só sei' : 'Eu sei'} de cor: ${SEI_DE_COR.join(', ')}.${semCozinha ? '' : ' Outras eu também monto: é só pedir.'}`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true } : direto || palpite || e.motivo === 'rotina' || (assunto && !['cozinha', 'meteorologista'].includes(assunto)) || soTraduz(frase) || fixo()?.id === 'tradutor' || /\b(amanha|mais tarde|daqui)\b.*\b(liga|desliga|apaga|acende)|\b(liga|desliga|apaga|acende)\b.*\b(amanha|mais tarde|daqui)\b/.test(limpar(frase)) ? null : palpitar({ pessoa, frase, aps, c, comIA: !falta || PAUSAS.includes(falta), veACasa: temClaude(ag) });
-      const sabida = pal?.vai || (pal && !pal.opcoes) || direto || palpite ? null : lembro(); if (sabida) c.quis = null; // já aprendi exatamente esta pergunta: vale mais que um "você quis dizer?"
+      const sabida = (pal?.vai || (pal && !pal.opcoes)) && !(saberDoMundo && pal.vai) || direto || palpite ? null : lembro() || li(); if (sabida) c.quis = null; // já aprendi exatamente esta pergunta: vale mais que um "você quis dizer?"
       if (pal?.vai) return pensar({ pessoa, sessao, frase: pal.vai, origem, sinal, palpite: { dita: crua } });
-      if (sabida) r = sabida; else if (pal) r = pal;
+      const geral = !sabida && saberDoMundo && (!pal || pal.opcoes), local = geral && (falta || await cerebro.vivo()) ? await estudaJa() : null; // sem depender de IA de fora: lê e aprende antes de dizer que não sabe
+      const leu = geral && !local && saber.trechos(pessoa.id, dita(), 1).length > 0; // já leu sobre isto e mesmo assim não sabe: "você quis dizer...?" seria chute
+      const inventa = !local && !sabida && !pal && !palpite && falta && !parecePergunta(frase) && !e.motivo && !duravel(dita()) && !pedeCena(frase) && !ia.daCasa(crua) && !outraVez ? await cerebro.criar(crua, { sinal }).catch(() => null) : null;
+      if (sabida) r = sabida; else if (local) { r = local; c.quis = null; } else if (leu && (falta || pal)) { c.quis = null; r = { via: 'nada', texto: `Li sobre isso, mas não achei essa resposta com certeza.${cerebro.ligado() ? '' : ' Com o cérebro local ligado, eu entenderia melhor o que li.'} Ficou anotado.`, humor: 'duvida', passageiro: true, links: [linkDeBusca(frase)] }; } else if (pal) r = pal; else if (inventa) r = { texto: inventa, ag, gemini: true, via: 'cerebro' };
       else if (falta && pedeCena(frase)) r = { texto: `${falta === 'sem_chave' ? 'Sem a IA ligada' : 'Sem a IA agora'}, eu só sei de cor: ${SEI_DE_COR.join(', ')}.`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true };
       else if (falta && e.motivo === 'rotina') r = { texto: 'Para automatizar, crie uma rotina na aba Rotinas.' };
       else if (['sem_chave', 'teto', 'saldo', 'privado', ...PAUSAS].includes(falta) && (ag.id === PADRAO || !ag.exigeIA)) { const l = ag.id === PADRAO || !ag.exemplos.length ? dicas(pessoa, aps) : ag.exemplos; r = { via: 'nada', texto: `${(PAUSAS.includes(falta) ? porque(falta, pessoa) : null) || MOTIVO[falta] || 'Essa eu ainda não sei responder sem a IA ligada.'} Dá para dizer, por exemplo: ${l.map((x) => `"${x}"`).join(', ').replace(/, ([^,]*)$/, ' ou $1')}.`, sugestoes: l, ag, humor: 'duvida', passageiro: true, ...(parecePergunta(frase) && vaiAInternet(pessoa) ? { links: [linkDeBusca(frase)] } : {}) }; }
@@ -397,5 +408,13 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     const x = lembradas.ver(pessoa.id, id); if (x?.tipo !== 'falta') throw erro(404, 'Essa pergunta não está mais na lista.'); const frase = x.jeitos[0], { pura, resolvida, texto, falhou } = await perguntar({ pessoa, sessao: null, frase, conversa: { turnos: [] }, ag: agente(PADRAO) }); resolvida?.();
     if (!pura || !respostaBoa(texto) || ia.citaNomes(texto)) throw erro(502, falhou || !texto ? texto : `A resposta não ficou boa para guardar: "${texto.slice(0, 200)}"`); lembradas.guardar(pessoa.id, frase, { texto, de: pura }); return { texto };
   }
-  return { conversar, transcrever, nome, pesquisarFalta };
+  /** "Estuda sobre Marte": lê agora e conta o que guardou. */
+  async function estudar(pessoa, cru) {
+    const assunto = String(cru || '').replace(/[?!.]+$/, '').trim().slice(0, 80); if (!vaiAInternet(pessoa)) return { texto: 'Para estudar eu preciso da pesquisa na internet, e ela está desligada para você.', humor: 'atento' };
+    if (assunto.length < 2 || ia.daCasa(`o que é ${assunto}`)) return { texto: 'Isso parece ser da casa ou de alguém, então não pesquiso fora. Peça um assunto geral, como "estuda sobre Marte".', humor: 'duvida' }; if (!estudo.ligado(pessoa.id)) return { texto: 'O estudo está desligado em Ajustes, "O que aprendi".', humor: 'atento' };
+    let novos; try { novos = await estudo.sobre(pessoa, assunto); } catch (e) { if (!e.publico) registro.falha('estudo', e); return { texto: e.publico ? e.message : 'Não consegui falar com a Wikipédia agora. Tente de novo daqui a pouco.', humor: 'atento' }; }
+    if (novos.length) { const x = saber.listar(pessoa.id).find((y) => y.titulo === novos[0]); return { texto: `Pronto, li o artigo ${novos[0]} inteiro. Pode me perguntar sobre isso.`, humor: 'feliz', ...(x ? { fontes: saber.fontes(x), leuInternet: true } : {}) }; }
+    return { texto: estudo.acabou() ? 'Já li bastante por hoje. Amanhã eu continuo.' : `Não achei nada novo sobre ${assunto}. Talvez eu já tenha lido.`, humor: 'duvida' };
+  }
+  return { conversar, transcrever, nome, pesquisarFalta, estudar };
 }

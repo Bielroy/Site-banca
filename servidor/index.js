@@ -15,6 +15,9 @@ import { criarQuem } from './quem.js';
 import { criarFrases } from './frases.js';
 import { criarLembradas } from './lembradas.js';
 import { criarPesquisa } from './pesquisa.js';
+import { criarSaber } from './saber.js';
+import { criarCerebro } from './cerebro.js';
+import { criarEstudo } from './estudo.js';
 import { indice } from '../comum/semelhanca.js';
 import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
 import { criarVoz, emPedacos } from './voz.js';
@@ -46,7 +49,8 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
   const ia = criarIA({ db, env, url: urlIA, urlGemini, ...(agoraIA ? { agora: agoraIA } : {}), registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
+  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), saber = criarSaber({ db, cofre, registro }), cerebro = criarCerebro({ env, registro });
+  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
   // O que a central acabou de responder a cada acesso da escuta: só isso o app pode pedir em voz natural. Fica na memória, por 3 minutos.
@@ -56,7 +60,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     voz.falar(partes[0], null, pessoa).catch(() => {}); return { fala: i, partes }; // já vai fazendo a primeira parte, enquanto a resposta viaja
   }
   const esperas = new Map(); // sessão -> a pergunta que ainda espera a IA
-  const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre });
+  const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, cerebro, estudo, saber, ia, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
 
   const lerCorpo = (req, max) => new Promise((ok, no) => { let n = 0; const p = []; req.on('data', (d) => { n += d.length; if (n > max) { no(erro(413, 'Arquivo grande demais.')); req.destroy(); } else p.push(d); }); req.on('end', () => ok(Buffer.concat(p))); req.on('error', no); });
@@ -82,10 +86,12 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
       try { const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz', sinal: corte.signal }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; } finally { if (esperas.get(s.hash) === corte) esperas.delete(s.hash); }
     }],
     // O que ela aprendeu a responder: cada pessoa só vê e mexe no seu.
-    'GET /api/aprendi': [true, ({ s, u }) => ({ ...lembradas.listar(s.pessoa.id, u.searchParams.get('busca') || ''), temIA: ia.rota({ pessoa: s.pessoa, frase: 'o que é fotossíntese' }).ordem.length > 0 })],
+    'GET /api/aprendi': [true, async ({ s, u }) => ({ ...lembradas.listar(s.pessoa.id, u.searchParams.get('busca') || ''), temIA: ia.rota({ pessoa: s.pessoa, frase: 'o que é fotossíntese' }).ordem.length > 0, estuda: estudo.ligado(s.pessoa.id), estudos: saber.listar(s.pessoa.id), fila: estudo.fila(s.pessoa.id).length, podeEstudar: pode(s.pessoa, 'internet') && db.ajuste('internet', true), cerebro: cerebro.ligado() && await cerebro.vivo() })],
+    'POST /api/aprendi/estudar': [true, async ({ s, c }) => { limite(`estudar:${s.pessoa.id}`, 6, 60000); if (c.assunto) return { texto: (await assistente.estudar(s.pessoa, texto(c.assunto, 80, 'O assunto'))).texto }; const n = await estudo.rodada([s.pessoa]); return { texto: n ? `Aprendi ${n === 1 ? 'mais uma resposta' : `mais ${n} respostas`}.` : 'Li o que achei, mas ainda não encontrei essas respostas.' }; }],
+    'POST /api/aprendi/estudo': [true, ({ s, c }) => { if (c.id) { if (!saber.tirar(s.pessoa.id, c.id)) throw erro(404, 'Isso já foi apagado.'); } else estudo.ligar(s.pessoa.id, c.ligado === true); return { ok: true }; }],
     'POST /api/aprendi/ensinar': [true, ({ s, c }) => { const t = texto(c.resposta, 600, 'A resposta'); if (/\b(senha|cart[aã]o|cpf|pin)\b/i.test(t)) throw erro(400, 'Senha e documento eu não guardo.'); if (!lembradas.ensinar(s.pessoa.id, c.id, t)) throw erro(404, 'Essa pergunta não está mais na lista.'); return { ok: true }; }],
     'POST /api/aprendi/perguntar': [true, ({ s, c }) => assistente.pesquisarFalta(s.pessoa, c.id)],
-    'POST /api/aprendi/apagar': [true, ({ s, c }) => { if (c.tudo === true) lembradas.esquecer(s.pessoa.id); else if (!lembradas.tirar(s.pessoa.id, c.id)) throw erro(404, 'Isso já foi apagado.'); return { ok: true }; }],
+    'POST /api/aprendi/apagar': [true, ({ s, c }) => { if (c.tudo === true) { lembradas.esquecer(s.pessoa.id); estudo.esquecer(s.pessoa.id); } else if (!lembradas.tirar(s.pessoa.id, c.id)) throw erro(404, 'Isso já foi apagado.'); return { ok: true }; }],
     'POST /api/aprendi/ligar': [true, ({ s, c }) => { lembradas.ligar(s.pessoa.id, c.ligado === true); return { ok: true }; }],
     'POST /api/conversa/parar': [true, ({ s }) => { esperas.get(s.hash)?.abort(); return { ok: true }; }],
     'POST /api/voz/escolha': [true, async ({ s, c }) => { exige(s, 'voz_paga'); await voz.escolher(s.pessoa.id, c); return { ok: true }; }],
@@ -117,7 +123,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
     'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
-    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'aprender_respostas', 'voz']) db.ajustar(`${k}:${c.id}`, null); lembradas.esquecer(c.id); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'aprender_respostas', 'voz']) db.ajustar(`${k}:${c.id}`, null); lembradas.esquecer(c.id); estudo.esquecer(c.id); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar("DELETE FROM atalhos WHERE pessoa=? AND tipo='siri'", s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/escuta': [true, ({ s }) => { if (!pode(s.pessoa, 'atalhos')) exige(s, 'atalhos'); return contas.escutas(s.pessoa.id); }],
@@ -220,7 +226,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (emManutencao) return; emManutencao = true;
     try {
       await Promise.all([
-        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('tarefas', () => tarefas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('aprendidos', () => lembradas.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('tarefas', () => tarefas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('aprendidos', () => lembradas.limpar()), tarefa('estudos', () => saber.limpar()), tarefa('estudo', () => estudo.rodada(contas.listar().filter((p) => !p.vencida).map((p) => contas.pessoa(p.id)).filter(Boolean))), tarefa('costumes', () => habitos.faxina()),
         tarefa('copia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
         tarefa('faxina', () => cameras.faxina()),
         tarefa('analise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),
@@ -228,7 +234,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     } finally { emManutencao = false; }
   }
   return {
-    registro, db, cofre, contas, casa, habitos, cameras, projecao, assistente, copias, manutencao, servidor, origem,
+    registro, db, cofre, contas, casa, habitos, cameras, projecao, assistente, saber, estudo, cerebro, copias, manutencao, servidor, origem,
     async subir(porta = Number(env.PORTA || 8787)) {
       await new Promise((ok, no) => { servidor.once('error', no); servidor.listen(porta, '127.0.0.1', ok); }); // só esta máquina; o Tailscale leva até o celular
       await tarefa('camera', () => cameras.reiniciar()); await tarefa('leitura', () => casa.lerTudo());

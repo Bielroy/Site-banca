@@ -81,5 +81,6 @@ Um teste automático compara ligado e desligado: o que a base responde sozinha t
 
 - `comum/exemplos.js`: os moldes, só texto. `(a|b)` escolhe um, `[a|b]` pode faltar. Para ensinar um jeito novo, acrescente um molde e rode o teste. **Não copie frases da lista PROVA** de `testes/frases.js` para a base, senão a medida perde o valor.
 - `comum/semelhanca.js`: o índice (TF-IDF de palavras, pares e pedaços de 3 letras, com cosseno) e os limiares. `comum/palpite.js`: do palpite à frase pronta; só oferece o que as regras executam e a pessoa pode pedir.
-- `comum/mesma.js`: o que pode ser aprendido e quando duas perguntas são a mesma. `servidor/lembradas.js`: guarda, acha e esquece. O mapa é `criarIndiceVivo()`: com mil perguntas, uns 7,5 MB de memória, perto de 1 ms para achar ou incluir e 60 ms na primeira busca depois de ligar, num computador. No celular ainda não foi medido.
+- `comum/mesma.js`: o que pode ser aprendido e quando duas perguntas são a mesma. `servidor/lembradas.js`: guarda, acha e esquece. O mapa é `criarIndiceVivo()`: com mil perguntas, uns 1,1 MB de memória e 0,2 ms para achar, num computador. No celular ainda não foi medido.
 - `comum/cruzar.js`, `comum/conta.js` (sem `eval`), `comum/pergunta.js`, `servidor/pesquisa.js`, `servidor/frases.js`.
+- Ler artigos e o cérebro local: [CEREBRO.md](CEREBRO.md).

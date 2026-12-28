@@ -2,6 +2,7 @@
 // É conta (TF-IDF e cosseno), não um modelo de IA: não aprende sozinho, não inventa frase e roda sem internet.
 // Só SUGERE. Quem decide o que fazer com a sugestão é servidor/palpite.js, e ação em aparelho sempre passa por um "sim".
 import { limpar, NEGACAO } from './entender.js';
+import { criarCompacto, apertar } from './compacto.js';
 import { INTENCOES, VAGAS, exemplosDaBase } from './exemplos.js';
 
 const GIRIA = { vc: 'voce', ce: 'voce', cê: 'voce', ocê: 'voce', oce: 'voce', tu: 'voce', vcs: 'voces', ta: 'esta', tah: 'esta', to: 'estou', tou: 'estou', tava: 'estava', tao: 'estao', pra: 'para', pro: 'para', pras: 'para', pros: 'para', q: 'que', oq: 'que', oque: 'que', pq: 'porque', eh: 'e', n: 'nao', nn: 'nao', naum: 'nao', num: 'nao', hj: 'hoje', oje: 'hoje', agr: 'agora', mt: 'muito', mto: 'muito', mta: 'muito', mo: 'muito', td: 'tudo', tb: 'tambem', tbm: 'tambem', kd: 'cade', qto: 'quanto', qnto: 'quanto', qt: 'quanto', hrs: 'horas', hr: 'hora', blz: 'beleza', vlw: 'valeu', obg: 'obrigado', msm: 'mesmo', aki: 'aqui', msg: 'mensagem', zap: 'whatsapp', zapzap: 'whatsapp', fds: 'fimdesemana', afim: 'fim', ne: '', viu: '', uai: '', oxe: '', mano: '', cara: '', po: '', entao: '', ai: '', ei: '', o: '', a: '', os: '', as: '', um: '', uma: '', uns: '', umas: '', de: '', do: '', da: '', dos: '', das: '', e: '', eu: '', me: '', se: '', favor: '', por: '' };
@@ -61,18 +62,8 @@ export function criarIndice(exemplos = exemplosDaBase()) {
  * Cada frase entra ou sai sozinha, sem refazer o resto. O peso de cada traço (quanto mais raro, mais vale) é calculado na hora da busca.
  */
 export function criarIndiceVivo() {
-  const onde = new Map(), pontos = new Map(); // traço -> Map(ponto -> peso); ponto -> [[traço, peso]]
-  const vetorDe = (t) => { const m = new Map(); tracos(limpar(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean), (x, p) => m.set(x, (m.get(x) || 0) + p)); return m; }, raro = (x) => Math.log(1 + pontos.size / ((onde.get(x)?.size || 0) + 1)) + 0.1;
-  function tirar(id) { const l = pontos.get(id); if (!l) return false; for (const [x] of l) { const m = onde.get(x); m.delete(id); if (!m.size) onde.delete(x); } return pontos.delete(id); }
-  return {
-    por(id, texto) { tirar(id); const l = [...vetorDe(texto)]; pontos.set(id, l); for (const [x, p] of l) { const m = onde.get(x); if (m) m.set(id, p); else onde.set(x, new Map([[id, p]])); } }, tirar,
-    /** Os pontos mais perto: [{ id, nota }], nota de 0 a 1. */
-    buscar(texto, max = 5) {
-      const v = [...vetorDe(texto)].map(([x, p]) => [x, p * raro(x)]), soma = new Map(); let q = 0; for (const [x, w] of v) { q += w * w; const m = onde.get(x); if (m) { const r = raro(x); for (const [id, p] of m) soma.set(id, (soma.get(id) || 0) + w * p * r); } } if (!q) return [];
-      const fortes = [...soma].sort((a, b) => b[1] - a[1]).slice(0, 60); return fortes.map(([id, s]) => { let n = 0; for (const [x, p] of pontos.get(id)) n += (p * raro(x)) ** 2; return { id, nota: s / Math.sqrt(q * n) }; }).sort((a, b) => b.nota - a.nota).slice(0, max);
-    },
-    get tamanho() { return pontos.size; },
-  };
+  const ix = criarCompacto(), pontos = (t) => { const m = new Map(); tracos(limpar(t).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean), (x, p) => m.set(x, (m.get(x) || 0) + p)); return apertar(m); };
+  return { por: (id, texto) => ix.por(id, pontos(texto)), tirar: ix.tirar, /** Os pontos mais perto: [{ id, nota }], nota de 0 a 1. */ buscar: (texto, max = 5) => ix.buscar(pontos(texto), max), get tamanho() { return ix.tamanho; }, get bytes() { return ix.bytes; } };
 }
 let pronto = null;
 /** O índice da base, montado uma vez, na primeira frase difícil (ou logo depois de ligar). */

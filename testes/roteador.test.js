@@ -106,3 +106,8 @@ test('conta do Claude sem saldo: a pergunta geral, simples ou difícil, vai ao G
   assert.equal((await m.diz('compara o jazz com o blues')).texto, 'do gemini'); assert.equal(m.C.length, 1, 'não insiste em quem está sem saldo');
   const r = await m.diz(CASA); assert.equal(m.G.length, 2, 'o que é da casa não sai para o Gemini'); assert.equal(m.C.length, 1); assert.ok(r.texto.length > 5);
 });
+
+test('pergunta com cara de geral, mas da vida da casa, não sai: vale a forma, não só a palavra', () => {
+  for (const f of ['quando a empregada vem', 'quando o encanador vem', 'que horas o caminhão do lixo passa', 'onde ficou o controle', 'quem comeu o bolo', 'quando vence o contrato', 'quem busca as crianças', 'quanto deu a compra do mercado', 'quem dorme no sofá', 'qual o nome do síndico', 'quando o técnico da internet vem', 'onde o menino estuda', 'quem pegou a tesoura']) assert.ok(dadoDaCasa(f), f);
+  for (const f of ['quantas luas tem Marte', 'quando começou a segunda guerra mundial', 'quem descobriu a penicilina', 'por que o céu é azul', 'quem escreveu Dom Casmurro', 'quando os dinossauros foram extintos', 'o que os pandas comem', 'quem venceu a guerra dos cem anos', 'quantos países tem a África', 'onde fica a Islândia']) assert.equal(dadoDaCasa(f), null, f);
+});

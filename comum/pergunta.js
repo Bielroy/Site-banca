@@ -22,5 +22,7 @@ export function perguntaMundo(frase) {
 }
 /** Tem cara de pergunta? Aí vale oferecer uma busca. */
 export const parecePergunta = (f) => /^(me )?(diz |fala |sabe )?(quem|qual|quais|quando|onde|aonde|por ?que|como|quanto|quantos|quantas|o que)\b/.test(limpar(f));
+/** A mesma coisa, aceitando "me diz por favor...", "do que é feito" e "de onde vem". Só para decidir se vale procurar num artigo. */
+export const querSaber = (f) => /^(?:(?:por favor|entao|e|me|voce|vc|sabe|sabes|pode|consegue|diz|diga|dizer|fala|fale|conta|responde|quero saber|queria saber|explica) )*(?:(?:de|do|da|para|pra|em|no|na|com|a|por) )?(?:quem|qual|quais|quando|onde|aonde|por ?que|quanto|quantos|quantas|o que|que)\b/.test(limpar(f).replace(/,/g, ''));
 /** Quem ocupa um cargo muda; a primeira frase do artigo fala do cargo, não da pessoa. */
 export const cargo = (termo) => /^(atual )?(presidente|vice|governador|governadora|prefeito|prefeita|ministr[oa]|papa|rei|rainha|tecnico|dono|dona|chefe|campe(ao|a)|senador|deputado|diretor|secretari[oa]|primeir[oa]|recordista|jogador mais|homem mais|mulher mais)\b/.test(limpar(termo));
