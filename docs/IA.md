@@ -12,7 +12,7 @@ Tudo aqui é opcional. Sem chave nenhuma, os comandos da casa, o tempo, as conta
 ## Quem responde
 
 1. **Regras da central**, sempre primeiro. De graça e na hora.
-2. **Simples e geral** ("quantos planetas existem?") → Gemini. Se ele falhar ou a cota acabar → Claude, se ainda houver teto.
+2. **Simples e geral** ("quantos planetas existem?") → Gemini, se nem a base, nem o que ela aprendeu, nem a Wikipédia souberem. Se ele falhar ou a cota acabar → Claude, se ainda houver teto.
 3. **Complexo** (receita nova, roteiro, comparação, vários passos, texto longo, notícia) → Claude. Se o teto acabar ou ele falhar → Gemini, se a pergunta for geral.
 4. **Da casa ou de alguém** → só o Claude. Sem teto, a central responde o que souber sozinha e avisa.
 
@@ -46,7 +46,7 @@ O que a central faz:
 - Só atende **dono e morador**. Nunca criança, visitante ou "Só ver".
 - Se existir um acesso de **criança** valendo, o Gemini fica fora para todo mundo.
 - Só manda a pergunta, o papel do agente (cozinha, tradutor...) e o que o próprio Gemini já respondeu antes. Não manda nome, aparelho, consumo, costume, anotação, cidade nem conversa da casa, e ele não recebe ferramenta da casa.
-- Pergunta com nome de quem tem acesso, nome de aparelho ou cômodo, "minha mãe", "estou com dor", telefone ou e-mail não vai. Na dúvida, segura.
+- Pergunta com nome de quem tem acesso, nome de aparelho ou cômodo, "minha mãe", "tô gripado", dívida, senha, código do alarme, onde fica a chave, telefone ou e-mail não vai. Na dúvida, segura. O preço é barrar pergunta inocente, como "qual a velocidade da luz".
 - Pede para o Google não guardar a conversa. Isso não muda o uso descrito acima.
 
 **O filtro não é perfeito.** Ele reconhece palavras, não o sentido. Um apelido que não está cadastrado, por exemplo, pode passar. Não conte segredo.
@@ -98,11 +98,24 @@ Ajustes > **Como a central está** > **IA neste mês** (só o dono vê): quantas
 | desligado no .env | Falta `GEMINI_LIGADO=sim` |
 | fora: há acesso de criança | É de propósito, pelos termos do Google |
 | cota grátis acabou por enquanto | A central espera de 1 a 30 minutos e tenta de novo |
+| chave recusada | Confira `GEMINI_API_KEY`. Ela tenta de novo em uma hora, ou quando você reiniciar |
+| projeto recusado pelo Google | Entre em [aistudio.google.com](https://aistudio.google.com/) e veja se ele pede verificação |
+| demorando demais, serviço com problema, sem internet | Ela descansa alguns segundos ou minutos e volta sozinha |
 | `http_401` ou `http_403` em Falhas | Chave errada, vencida ou projeto sem verificação |
 | `http_404` no Gemini | O modelo mudou de nome. Veja [os modelos](https://ai.google.dev/gemini-api/docs/pricing) e ponha em `MODELO_GEMINI` um com entrada e saída grátis |
+
+## Qual modelo do Gemini
+
+Conferido em 28/12/2026 na documentação do Google. Os dois têm entrada e saída grátis e cada um tem a própria cota:
+
+- `gemini-3.5-flash-lite`, o mais rápido deles, para pergunta curta. Espera no máximo 6 segundos.
+- `gemini-helium`, que pensa melhor, para receita e comparação. Espera no máximo 12 segundos.
+
+Se um recusar (sumiu, sem cota ou com defeito), o outro tenta. Outro modelo em `MODELO_GEMINI`, no `.env`, passa na frente dos dois. `gemini-helium` ali vale como vazio, porque vinha escrito no arquivo de exemplo.
 
 ## Para quem programa
 
 - `comum/roteador.js` classifica a frase; `ia.rota()` dá a ordem; `servidor/gasto.js` cuida do teto; `servidor/provedores.js` fala com cada empresa.
 - `ia.chamar()` é só do Claude. `ia.geral()` é só do Gemini e confere a frase de novo com os nomes do banco antes de sair. `MODELO_IA=gemini:...` é recusado.
-- O Gemini usa a [API Interactions](https://ai.google.dev/gemini-api/docs/interactions-overview) com `store: false`. Os passos do modelo voltam iguais, com a assinatura do raciocínio.
+- O Gemini usa a [API Interactions](https://ai.google.dev/gemini-api/docs/interactions-overview) com `store: false`. O erro do Google pode vir como objeto ou como lista; só o código é guardado, nunca a mensagem.
+- **Resposta aos poucos (streaming):** a API oferece (`stream: true`), mas não foi usada. A resposta tem uma ou duas frases, e falar antes do fim exigiria conferir pela metade o que hoje é conferido inteiro (resposta cortada, receita, nome de alguém). O mesmo vale para o áudio em fluxo da ElevenLabs: hoje a fala vai por frases, e a primeira sai enquanto a segunda é feita.

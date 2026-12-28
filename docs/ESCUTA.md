@@ -82,3 +82,11 @@ O microfone, o reconhecimento e o processador ficam acordados o tempo todo. Vai 
 O app nunca vê a sua digital nem a sua sessão. Ele inventa um segredo, mostra à central só um resumo dele, você aprova no navegador com a digital e volta com um código de 5 minutos, que vale uma vez. O código só serve junto com o segredo, que não saiu do app. Em troca, o app recebe um acesso próprio, guardado cifrado com o cofre do Android. Esse acesso só abre a conversa, não vale como o da Siri, e vence com 30 dias sem uso.
 
 "Sair deste celular", na central, não desliga a escuta: pare pela notificação ou apague o acesso.
+
+## A voz da resposta
+
+- Com a chave da ElevenLabs e um acesso que possa usar a voz natural, o app fala com **a voz escolhida em Ajustes > Voz**. A central faz o áudio e entrega; a chave nunca vai para o app. Precisa do app 0.3.0 ou mais novo; o antigo continua com a voz do celular.
+- O app só consegue pedir o áudio do que a central **acabou de responder para ele**, por 3 minutos. Não dá para mandar um texto e pedir para falar.
+- O áudio toca da memória, sem virar arquivo no app, e o microfone fica fechado enquanto toca.
+- Demorou mais de 2,5 segundos, falhou ou a cota acabou: a voz do celular fala o que falta. O motivo aparece em Ajustes > Voz.
+- A central guarda em disco, cifrado e no máximo 5 MB, o áudio de frases prontas ("TV da sala: ligado."), para não gastar cota de novo. Frase com nome de pessoa ou resposta da IA nunca fica.

@@ -66,9 +66,10 @@ export function criarIA({ db, env = process.env, url, urlGemini, agora = () => n
     return !provedores[provedor].ligado() ? 'sem_chave' : provedor === 'anthropic' && gasto.acabou() ? 'teto' : provedor === 'anthropic' && Date.now() < semSaldo.ate ? semSaldo.motivo : null;
   }
 
-  const MODELOS = () => { const m = env.MODELO_GEMINI?.trim(); return [...new Set([...(m ? [m] : []), RAPIDO, FORTE])]; };
+  const escolhido = () => { const m = env.MODELO_GEMINI?.trim(); return m === FORTE ? '' : m; }; // o Helium vinha escrito no .env de exemplo: ali ele não foi uma escolha
+  const MODELOS = () => { const m = escolhido(); return [...new Set([...(m ? [m] : []), RAPIDO, FORTE])]; };
   /** Os modelos que podem tentar agora, na ordem. Pergunta curta começa pelo rápido; receita e comparação, pelo que pensa melhor. O do .env vem sempre primeiro. */
-  const fila = (dificil) => { const l = MODELOS(), m = env.MODELO_GEMINI?.trim(); return (dificil && !m ? l.toReversed() : l).filter((x) => !(Date.now() < modelos.get(x)?.ate)); };
+  const fila = (dificil) => { const l = MODELOS(), m = escolhido(); return (dificil && !m ? l.toReversed() : l).filter((x) => !(Date.now() < modelos.get(x)?.ate)); };
   function descansar(modelo, e) {
     const m = motivoDe(e), agoraMs = Date.now(); if (['chave', 'projeto'].includes(m)) return void Object.assign(descanso, { ate: agoraMs + 3600000, motivo: m }); // não insiste a cada frase: tenta de novo em uma hora, ou ao reiniciar
     if (m === 'rede') return void Object.assign(descanso, { ate: agoraMs + 10000, motivo: m }); if (!['pausa', 'modelo', 'fora', 'demorou'].includes(m)) return;
