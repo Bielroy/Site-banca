@@ -13,6 +13,6 @@ bash ~/Site-banca/termux/instalar-automatico.sh
 - Primeiro acesso ou celular perdido: `npm run convite-dono` mostra o link. Rodando em segundo plano, a central não escreve o link no registro.
 - Algo estranho? Em Ajustes, o dono abre **Como a central está**. As falhas também ficam em `dados/central.log`, uma por linha, só com data, área e código.
 
-Depois de um `git pull`: `bash termux/ligar.sh reiniciar`. Para parar: `bash termux/ligar.sh parar`. Pode levar alguns segundos: antes de sair, ela tenta guardar a gravação em andamento.
+Depois de um `git pull`: `bash termux/ligar.sh reiniciar`. Para parar: `bash termux/ligar.sh parar`. Pode levar alguns segundos: antes de sair, ela tenta guardar a gravação em andamento. O `reiniciar` termina dizendo "Central ligada." ou mostra o fim do registro, com o motivo.
 
 Para abrir a central nos outros celulares da casa: [docs/OUTROS-CELULARES.md](../docs/OUTROS-CELULARES.md).
