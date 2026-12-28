@@ -1,6 +1,7 @@
 // Escuta com reconhecimento de mentira e relógio de mentira: conversa contínua, silêncio, despedida, e nunca surda.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { encerra } from '../comum/encerrar.js';
@@ -87,4 +88,12 @@ test('segundo plano: cai na hora ao apagar, sair do app, remover a pessoa ou fic
   const l = (await dono.get('/api/escuta')).d; assert.deepEqual(l.map((x) => x.nome), ['Pixel', 'Outro']); assert.deepEqual(Object.keys(l[0]).sort(), ['criado', 'id', 'nome', 'usado']); c.db.rodar('UPDATE sessoes SET passkey_em=1'); await mor.post('/api/escuta/apagar', { id: l[0].id }); assert.equal(await st(e), 200, 'ninguém apaga o de outra pessoa'); assert.equal((await dono.post('/api/escuta/apagar', { id: l[0].id })).st, 200, 'apagar não pede digital'); assert.equal(await st(e), 401); assert.equal(await st(outro), 200);
   assert.equal((await outro.app.post('/api/escuta/sair', {}, outro.h)).st, 200); assert.equal(await st(outro), 401); assert.equal(await st(dela), 200); await dono.digital(); await dono.post('/api/pessoas/remover', { id: (await mor.get('/api/inicio')).d.eu.id }); assert.equal(await st(dela), 401);
   e = await parear(m); c.db.rodar('UPDATE atalhos SET usado=?', Date.now() - 31 * 86400000); assert.equal(await st(e), 401); c.contas.limpar(); assert.equal((await dono.get('/api/escuta')).d.length, 0);
+});
+test('segundo plano, voz natural: só o que a central acabou de responder àquele acesso; texto do app não vira fala', async (t) => {
+  const ditos = [], f = http.createServer(async (q, r) => { const p = []; for await (const d of q) p.push(d); if (q.url === '/v1/voices') return r.end('{"voices":[{"voice_id":"a","name":"Ana"},{"voice_id":"b","name":"Bia"}]}'); ditos.push([q.url.split('?')[0].split('/').at(-1), JSON.parse(Buffer.concat(p)).text]); r.end(`mp3-${ditos.length}`); }); await new Promise((r) => f.listen(0, '127.0.0.1', r)); t.after(() => { f.closeAllConnections(); f.close(); });
+  const m = await srv({ urlVoz: `http://127.0.0.1:${f.address().port}`, env: { ELEVENLABS_API_KEY: 'segredo-da-voz' } }); t.after(m.fim); m.ap('TV da sala', 'tv', 'Sala'); await m.dono.post('/api/voz/escolha', { id: 'b' }); const e = await parear(m), pede = (frase, x = {}) => e.app.post('/api/escuta/pedir', { frase, ...x }, e.h), som = (x, h = e.h) => e.app.post('/api/escuta/falar', x, h);
+  assert.deepEqual(Object.keys((await pede('que horas são')).d).sort(), ['nome', 'texto'], 'app antigo: resposta de sempre'); assert.equal(ditos.length, 0);
+  const r = (await pede('liga a tv', { voz: true })).d; assert.deepEqual(r.partes, ['TV da sala: ligado.']); const a = await som({ fala: r.fala, parte: 0, texto: 'fala outra coisa' }); assert.equal(a.st, 200); assert.equal(a.h.get('content-type'), 'audio/mpeg'); assert.match(a.d.toString(), /^mp3-1$/); assert.deepEqual(ditos, [['b', 'TV da sala: ligado.']], 'a voz escolhida nos Ajustes, uma vez só'); assert.ok(!JSON.stringify([r, [...a.h]]).includes('segredo'));
+  assert.equal((await som({ texto: 'qualquer coisa' })).st, 404); assert.equal((await som({ fala: r.fala, parte: 9 })).st, 404); const o = await parear(m); assert.equal((await som({ fala: r.fala, parte: 0 }, o.h)).st, 404, 'outro acesso não pega'); assert.equal((await e.app.post('/api/falar', { texto: 'livre' }, { ...e.h, origin: m.c.origem })).st, 401); assert.equal(ditos.length, 1);
+  await m.dono.post('/api/voz/escolha', { id: 'b', natural: false }); assert.equal((await pede('desliga a tv', { voz: true })).d.fala, undefined, 'preferiu a voz do celular'); assert.equal((await pede('silêncio', { voz: true })).d.texto, '');
 });

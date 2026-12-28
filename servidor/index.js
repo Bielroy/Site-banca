@@ -17,14 +17,14 @@ import { criarLembradas } from './lembradas.js';
 import { criarPesquisa } from './pesquisa.js';
 import { indice } from '../comum/semelhanca.js';
 import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
-import { criarVoz } from './voz.js';
+import { criarVoz, emPedacos } from './voz.js';
 import { criarR2 } from './r2.js';
 import { criarProjecao } from './projecao.js';
 import { criarCopias } from './copias.js';
 import { criarHabitos } from './habitos.js';
 import { criarRegistro } from './registro.js';
 import { criarDiagnostico } from './diagnostico.js';
-import { limitador, erro, hash, discoLivre } from './util.js';
+import { limitador, erro, hash, id, discoLivre } from './util.js';
 import { pode, PEDE_PASSKEY, PAPEIS } from '../comum/politica.js';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,6 +49,12 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
+  // O que a central acabou de responder a cada acesso da escuta: só isso o app pode pedir em voz natural. Fica na memória, por 3 minutos.
+  const falas = new Map(), FALA_VALE = 180000, falavel = (t) => t.replace(/°C?/g, ' graus').replace(/kWh/g, 'quilowatt-hora');
+  function guardarFala(token, pessoa, texto) {
+    for (const [k, x] of falas) if (Date.now() - x.em > FALA_VALE || falas.size > 100) falas.delete(k); const partes = emPedacos(falavel(texto).slice(0, 1500), 220), i = id(); falas.set(i, { acesso: hash(token), pessoa: pessoa.id, partes, em: Date.now() });
+    voz.falar(partes[0], null, pessoa).catch(() => {}); return { fala: i, partes }; // já vai fazendo a primeira parte, enquanto a resposta viaja
+  }
   const esperas = new Map(); // sessão -> a pergunta que ainda espera a IA
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -154,11 +160,15 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     }
     // Escuta em segundo plano, no app Android: acesso próprio, criado com a digital no navegador. Só conversa, e ação sensível continua na tela.
     if (u.pathname === '/api/escuta/trocar' && req.method === 'POST') { limite('trocar', 30, 60000); const r = contas.trocarEscuta(await lerJson(req, 1000)); casa.auditar({ pessoa: r.pessoa, origem: SEGUNDO_PLANO, oque: 'ligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { token: r.token, nome: assistente.nome() }); }
-    if (/^\/api\/escuta\/(pedir|sair)$/.test(u.pathname) && req.method === 'POST') {
-      const t = (req.headers.authorization || '').replace(/^Bearer /, ''), p = contas.porAtalho(t, 'escuta'); if (!p) throw erro(401, 'Esse acesso foi apagado. Autorize de novo pelo app.'); limite(`escuta:${p.id}`, 30, 60000);
+    if (/^\/api\/escuta\/(pedir|sair|falar)$/.test(u.pathname) && req.method === 'POST') {
+      const t = (req.headers.authorization || '').replace(/^Bearer /, ''), p = contas.porAtalho(t, 'escuta'); if (!p) throw erro(401, 'Esse acesso foi apagado. Autorize de novo pelo app.'); limite(`escuta${u.pathname.endsWith('falar') ? '-fala' : ''}:${p.id}`, u.pathname.endsWith('falar') ? 90 : 30, 60000);
+      if (u.pathname.endsWith('falar')) {
+        if (!usaVoz(p)) throw erro(403, 'Seu acesso não permite isso.'); const { fala: qual, parte } = await lerJson(req, 1000), f = falas.get(String(qual || '')), n = Number(parte) || 0; if (!f || f.acesso !== hash(t) || f.pessoa !== p.id || Date.now() - f.em > FALA_VALE || !Number.isInteger(n) || !f.partes[n]) throw erro(404, 'Essa fala não está mais aqui.');
+        const som = Buffer.from((await voz.falar(f.partes[n], null, p)).audio, 'base64'); if (f.partes[n + 1]) voz.falar(f.partes[n + 1], null, p).catch(() => {}); res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': som.length }); return res.end(som);
+      }
       if (u.pathname.endsWith('sair')) { contas.apagarEscuta(p.id, { token: t }); casa.auditar({ pessoa: p, origem: SEGUNDO_PLANO, oque: 'desligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { ok: true }); }
       const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: SEGUNDO_PLANO }); if (r.esqueceu) quem.apagar(p.id);
-      return json(res, 200, { texto: semTela(r), nome: assistente.nome() });
+      const texto = semTela(r); return json(res, 200, { texto, nome: assistente.nome(), ...(c.voz === true && texto && usaVoz(p) && voz.escolha(p.id).natural && voz.pronta() ? guardarFala(t, p, texto) : {}) }); // o app antigo não pede voz e segue igual
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
     if (req.method === 'GET' && u.pathname === '/api/camera/quadro') { if (!s) throw erro(401, 'Entre de novo.'); const a = cam(s, u.searchParams.get('id'), 'ver_camera'), q = cameras.quadro(a.id); if (!q) throw erro(404, cameras.estado(a.id).problema || 'Sem imagem agora.'); res.writeHead(200, { 'content-type': 'image/jpeg' }); return res.end(q); }

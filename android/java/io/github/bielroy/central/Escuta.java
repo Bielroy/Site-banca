@@ -24,6 +24,7 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -37,14 +38,15 @@ import java.util.concurrent.Executors;
  */
 public class Escuta extends Service implements RecognitionListener, TextToSpeech.OnInitListener {
   static final String PARAR = "parar";
-  private static final int AVISO = 1, FIM = 2;
+  private static final int AVISO = 1, FIM = 2, PRAZO_VOZ = 2500;
   /** Está escutando agora? A tela do app pergunta aqui. */
   static volatile boolean viva;
   static volatile String situacao = "";
 
   private final Handler relogio = new Handler(Looper.getMainLooper());
-  private final Runnable comecar = this::comecar, silencio = this::silencio, travou = this::travou, falouTudo = this::terminei;
-  private final ExecutorService rede = Executors.newSingleThreadExecutor();
+  private final Runnable comecar = this::comecar, silencio = this::silencio, travou = this::travou, falouTudo = this::terminei, semSom = this::semSom;
+  private final ExecutorService rede = Executors.newSingleThreadExecutor(), redeVoz = Executors.newSingleThreadExecutor();
+  private final Toca toca = new Toca();
   private SharedPreferences prefs;
   private Conversa conversa;
   private SpeechRecognizer ouvido;
@@ -54,7 +56,9 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
   private AudioManager som;
   private String endereco, acesso, nome;
   private boolean noAparelho, ouvindo, ocupada, temVoz, baixou;
-  private int falhas, semIdioma;
+  private int falhas, semIdioma, parte, vez; // vez: cada fala tem um número; áudio que chega atrasado não toca
+  private String fala;
+  private String[] partes = new String[0];
   private long comecou;
 
   @Override public IBinder onBind(Intent i) { return null; }
@@ -97,9 +101,12 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     viva = false;
     relogio.removeCallbacksAndMessages(null);
     soltar();
+    vez++;
+    toca.parar();
     if (voz != null) voz.shutdown();
     if (sinal != null) sinal.release();
     rede.shutdownNow();
+    redeVoz.shutdownNow();
     if (acordado != null && acordado.isHeld()) acordado.release();
     acesso = null;
     super.onDestroy();
@@ -219,31 +226,89 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     dizer("Pensando");
     final String chave = acesso;
     rede.execute(() -> {
-      String t, n = null;
+      String t, n = null, f = null;
+      String[] l = new String[0];
       boolean caiu = false;
-      try { JSONObject r = Central.pedir(endereco, "/api/escuta/pedir", new JSONObject().put("frase", frase), chave, 90000); t = r.optString("texto"); n = r.optString("nome"); }
+      try {
+        JSONObject r = Central.pedir(endereco, "/api/escuta/pedir", new JSONObject().put("frase", frase).put("voz", true), chave, 90000);
+        t = r.optString("texto"); n = r.optString("nome"); f = r.optString("fala"); l = lista(r.optJSONArray("partes")); // central antiga não manda "fala": segue com a voz do celular
+      }
       catch (Central.SemAcesso e) { t = ""; caiu = true; }
-      catch (Exception e) { t = "Não consegui falar com a central."; }
-      final String texto = t, novo = n;
+      catch (Central.Recusou e) { t = e.getMessage(); } // o motivo de verdade, dito pela central
+      catch (Exception e) { t = "Não consegui falar com a central. Veja se ela está ligada."; }
+      final String texto = t, novo = n, qual = f;
+      final String[] pedacos = l;
       final boolean fora = caiu;
-      relogio.post(() -> responder(texto, novo, fora));
+      relogio.post(() -> responder(texto, novo, fora, qual, pedacos));
     });
   }
 
-  private void responder(String texto, String novo, boolean fora) {
+  private static String[] lista(JSONArray a) {
+    String[] l = new String[a == null ? 0 : Math.min(a.length(), 20)];
+    for (int i = 0; i < l.length; i++) l[i] = a.optString(i);
+    return l;
+  }
+
+  private void responder(String texto, String novo, boolean fora, String qual, String[] pedacos) {
     if (!viva) return;
     if (fora) { Guarda.apagar(this, Guarda.ACESSO); prefs.edit().putBoolean("ligada", false).apply(); parar("O acesso deste celular foi apagado ou venceu. Autorize de novo pelo app."); return; }
     if (novo != null && !novo.isEmpty() && !novo.equals(nome)) { nome = novo; prefs.edit().putString("nome", nome).apply(); conversa.usar(nome, prefs.getInt("janela", 8) * 1000L); }
+    if (texto.isEmpty()) { terminei(); return; }
+    dizer("Respondendo");
+    fala = qual;
+    partes = pedacos;
+    parte = 0;
+    if (fala != null && !fala.isEmpty() && partes.length > 0) buscarSom(); else peloCelular(texto);
+  }
+
+  /** A voz natural vem da central, um pedaço por vez. A chave dela nunca passa por aqui. */
+  private void buscarSom() {
+    final int minha = ++vez, qual = parte;
+    final String f = fala, chave = acesso;
+    relogio.removeCallbacks(falouTudo);
+    relogio.postDelayed(semSom, PRAZO_VOZ);
+    redeVoz.execute(() -> {
+      byte[] b;
+      try { b = Central.som(endereco, f, qual, chave, PRAZO_VOZ); } catch (Exception e) { b = null; }
+      final byte[] som = b;
+      relogio.post(() -> { if (viva && ocupada && minha == vez) { if (som == null || som.length == 0) semSom(); else tocar(som, minha); } });
+    });
+  }
+
+  private void tocar(byte[] som, final int minha) {
+    toca.tocar(som, ms -> { relogio.removeCallbacks(semSom); relogio.postDelayed(falouTudo, Math.max(ms, 1000) + 8000L); }, tocou -> {
+      if (!viva || !ocupada || minha != vez) return;
+      if (!tocou) { semSom(); return; }
+      relogio.removeCallbacks(falouTudo);
+      if (++parte < partes.length) buscarSom(); else terminei();
+    });
+  }
+
+  /** Falhou, demorou ou a cota acabou: o celular fala o que falta. */
+  private void semSom() {
+    relogio.removeCallbacks(semSom);
+    if (!viva || !ocupada) return;
+    vez++;
+    toca.parar();
+    StringBuilder s = new StringBuilder();
+    for (int i = parte; i < partes.length; i++) s.append(partes[i]).append(' ');
+    peloCelular(s.toString().trim());
+  }
+
+  private void peloCelular(String texto) {
     String t = texto.replaceAll("°C?", " graus").replace("kWh", "quilowatt-hora");
     if (t.length() > 1500) t = t.substring(0, 1500);
     if (!temVoz || t.isEmpty()) { terminei(); return; }
-    dizer("Respondendo");
+    relogio.removeCallbacks(falouTudo);
     relogio.postDelayed(falouTudo, 6000 + t.length() * 120L); // se a voz do celular não avisar que acabou
     if (voz.speak(t, TextToSpeech.QUEUE_FLUSH, null, "resposta") != TextToSpeech.SUCCESS) terminei();
   }
 
   private void terminei() {
     relogio.removeCallbacks(falouTudo);
+    relogio.removeCallbacks(semSom);
+    vez++;
+    toca.parar();
     if (!viva || !ocupada) return;
     ocupada = false;
     if (voz != null) voz.stop();

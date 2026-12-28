@@ -54,6 +54,20 @@ public class Icon { public static Icon createWithResource(android.content.Contex
 //// android/media/AudioManager.java
 package android.media;
 public class AudioManager { public static AudioManager UM = new AudioManager(); public int modo; public static final int MODE_NORMAL = 0, STREAM_MUSIC = 3; public int getMode() { return modo; } }
+//// android/media/MediaDataSource.java
+package android.media;
+public abstract class MediaDataSource { public abstract int readAt(long p, byte[] b, int o, int n) throws java.io.IOException; public abstract long getSize() throws java.io.IOException; public abstract void close() throws java.io.IOException; }
+//// android/media/AudioAttributes.java
+package android.media;
+public class AudioAttributes { public static final int USAGE_MEDIA = 1, CONTENT_TYPE_SPEECH = 1; public static class Builder { public Builder setUsage(int x) { return this; } public Builder setContentType(int x) { return this; } public AudioAttributes build() { return new AudioAttributes(); } } }
+//// android/media/MediaPlayer.java
+package android.media;
+import android.content.Mundo;
+public class MediaPlayer { public interface OnPreparedListener { void onPrepared(MediaPlayer m); } public interface OnCompletionListener { void onCompletion(MediaPlayer m); } public interface OnErrorListener { boolean onError(MediaPlayer m, int a, int b); }
+  OnPreparedListener p; OnCompletionListener c; OnErrorListener e; String som; boolean solto; public void setAudioAttributes(AudioAttributes a) { } public void setOnPreparedListener(OnPreparedListener x) { p = x; } public void setOnCompletionListener(OnCompletionListener x) { c = x; } public void setOnErrorListener(OnErrorListener x) { e = x; }
+  public void setDataSource(MediaDataSource d) throws java.io.IOException { byte[] b = new byte[(int) d.getSize()]; int n = 0, k; while ((k = d.readAt(n, b, n, 3)) > 0) n += k; som = new String(b, "UTF-8"); } public int getDuration() { return 1500; } public void release() { solto = true; }
+  public void prepareAsync() { new android.os.Handler(null).postDelayed(() -> { if (solto) return; if (som.equals("ruim")) e.onError(this, 1, 1); else p.onPrepared(this); }, 50); }
+  public void start() { if (android.speech.SpeechRecognizer.aberto != null) throw new IllegalStateException("tocou com o microfone aberto"); Mundo.diz("som:" + som); new android.os.Handler(null).postDelayed(() -> { if (!solto) c.onCompletion(this); }, 1500); } }
 //// android/media/ToneGenerator.java
 package android.media;
 public class ToneGenerator { public static final int TONE_PROP_PROMPT = 1, TONE_PROP_BEEP2 = 2, TONE_PROP_ACK = 3; public ToneGenerator(int s, int v) { } public boolean startTone(int t, int ms) { android.content.Mundo.diz(t == 1 ? "sinal:fim" : t == 2 ? "sinal:chamou" : "sinal:recebi"); return true; } public void release() { } }
@@ -109,7 +123,10 @@ public class TextToSpeech { public interface OnInitListener { void onInit(int s)
 //// org/json/JSONObject.java
 package org.json;
 import java.util.*;
-public class JSONObject { Map<String, Object> m = new HashMap<>(); public JSONObject put(String k, Object v) { m.put(k, v); return this; } public String optString(String k) { return "" + m.getOrDefault(k, ""); } }
+public class JSONObject { Map<String, Object> m = new HashMap<>(); public JSONObject put(String k, Object v) { m.put(k, v); return this; } public String optString(String k) { return "" + m.getOrDefault(k, ""); } public JSONArray optJSONArray(String k) { return (JSONArray) m.get(k); } }
+//// org/json/JSONArray.java
+package org.json;
+public class JSONArray { final String[] l; public JSONArray(String... l) { this.l = l; } public int length() { return l.length; } public String optString(int i) { return l[i]; } }
 //// io/github/bielroy/central/Guarda.java
 package io.github.bielroy.central;
 import android.content.*;
@@ -120,8 +137,9 @@ class Principal extends android.app.Activity { }
 //// io/github/bielroy/central/Central.java
 package io.github.bielroy.central;
 import org.json.JSONObject;
-class Central { static class SemAcesso extends java.io.IOException { SemAcesso(String m) { super(m); } } static String modo = "ok";
-  static JSONObject pedir(String e, String rota, JSONObject c, String acesso, int prazo) throws java.io.IOException { android.content.Mundo.diz("pedido:" + c.optString("frase")); if (modo.equals("fora")) throw new SemAcesso("x"); if (modo.equals("rede")) throw new java.io.IOException("x"); return new JSONObject().put("texto", "Feito.").put("nome", "Jarvis"); } }
+class Central { static class SemAcesso extends java.io.IOException { SemAcesso(String m) { super(m); } } static class Recusou extends java.io.IOException { Recusou(String m) { super(m); } } static String modo = "ok", audio = null; static int pedidas; static java.util.concurrent.CountDownLatch segura;
+  static byte[] som(String e, String f, int parte, String acesso, int prazo) throws java.io.IOException { pedidas++; if (audio.equals("cota")) throw new Recusou("A cota de voz acabou."); if (audio.equals("lenta")) { try { segura.await(); } catch (InterruptedException x) { } } if (audio.equals("cai") && parte == 1) throw new java.io.IOException("x"); return (audio.equals("ruim") ? "ruim" : f + parte).getBytes(); }
+  static JSONObject pedir(String e, String rota, JSONObject c, String acesso, int prazo) throws java.io.IOException { android.content.Mundo.diz("pedido:" + c.optString("frase")); if (modo.equals("fora")) throw new SemAcesso("x"); if (modo.equals("rede")) throw new java.io.IOException("x"); if (modo.equals("recusa")) throw new Recusou("Muitas tentativas seguidas."); JSONObject r = new JSONObject().put("texto", audio == null ? "Feito." : "Um. Dois.").put("nome", "Jarvis"); return audio == null ? r : r.put("fala", "f").put("partes", new org.json.JSONArray("Um.", "Dois.")); } }
 //// io/github/bielroy/central/Prova.java
 package io.github.bielroy.central;
 import android.content.*; import android.os.*; import android.speech.SpeechRecognizer; import android.app.NotificationManager; import java.util.*;
@@ -129,6 +147,7 @@ public class Prova {
   static Escuta e; static void ok(boolean b, String o) { System.out.println((b ? "ok " : "FALHOU ") + o); } static boolean aberto() { return SpeechRecognizer.aberto != null; } static String aviso() { return NotificationManager.UM.atual; }
   static void passa(long ms) throws Exception { for (; ms > 0; ms -= 100) { Handler.passa(Math.min(ms, 100)); } } static String log() { String s = String.join("|", Mundo.log); Mundo.log.clear(); return s; }
   static void rede() throws Exception { for (int i = 0; i < 200 && Mundo.log.stream().noneMatch(x -> x.startsWith("pedido")); i++) Thread.sleep(5); Thread.sleep(30); passa(100); }
+  static void som() throws Exception { Thread.sleep(40); passa(100); Thread.sleep(20); passa(100); }
   static void liga() throws Exception { if (e != null) e.stopSelf(); SpeechRecognizer.aberto = null; Mundo.noAparelho = true; Mundo.semMicrofone = Mundo.vozMuda = false; Central.modo = "ok"; NotificationManager.UM.fim = null; Guarda.p.m.clear(); Guarda.p.m.put("acesso", "x"); Guarda.p.m.put("ligada", true); Guarda.p.m.put("endereco", "http://localhost:8787"); e = new Escuta(); e.onStartCommand(new Intent(), 0, 1); passa(100); Mundo.log.clear(); }
   public static void main(String[] a) throws Exception {
     if (a.length > 0) { Scanner s = new Scanner(System.in, "UTF-8"); while (s.hasNextLine()) { String[] l = s.nextLine().split("\t", -1); System.out.println(Conversa.depoisDoNome(l[0], l[1]) + "\t" + Conversa.encerra(l[0], l[1])); } return; }
@@ -141,6 +160,12 @@ public class Prova {
     int n = SpeechRecognizer.criados; passa(61000); passa(2000); ok(SpeechRecognizer.criados > n && aberto(), "reconhecimento travado é trocado");
     SpeechRecognizer.erro(7); android.media.AudioManager.UM.modo = 2; passa(20000); ok(!aberto() && aviso().contains("ligação"), "numa ligação, solta o microfone"); android.media.AudioManager.UM.modo = 0; passa(6000); ok(aberto(), "e volta depois");
     Mundo.vozMuda = true; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); passa(9000); ok(aberto(), "voz que não avisa o fim não ensurdece"); Mundo.vozMuda = false; passa(9000); log(); Central.modo = "rede"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); ok(log().contains("fala:Não consegui"), "central fora: avisa"); passa(4000); ok(aberto(), "e segue ouvindo");
+    Central.modo = "recusa"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); ok(log().contains("fala:Muitas tentativas seguidas."), "a central recusou: diz o motivo dela"); passa(4000); Central.modo = "ok"; log();
+    Central.audio = "boa"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); som(); ok(!aberto(), "voz natural: microfone fechado enquanto toca"); passa(1500); som(); passa(2500); String l1 = log(); ok(l1.contains("som:f0|som:f1") && !l1.contains("fala:"), "voz natural: toca as partes na ordem, da memória " + l1); ok(aberto(), "e volta a ouvir");
+    Central.audio = "cota"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); som(); l1 = log(); ok(l1.contains("fala:Um. Dois.") && !l1.contains("som:"), "sem cota: voz do celular " + l1); passa(4000);
+    Central.audio = "ruim"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); som(); ok(log().contains("fala:Um. Dois."), "áudio estragado: voz do celular"); passa(4000);
+    Central.audio = "cai"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); som(); passa(1500); som(); l1 = log(); ok(l1.contains("som:f0|fala:Dois."), "caiu no meio: o celular fala só o que falta " + l1); passa(4000);
+    Central.audio = "lenta"; Central.segura = new java.util.concurrent.CountDownLatch(1); SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); passa(2000); ok(!log().contains("fala:") && !aberto(), "demorando: espera calada, sem abrir o microfone"); passa(600); ok(log().contains("fala:Um. Dois."), "passou de 2,5 s: voz do celular"); Central.segura.countDown(); Thread.sleep(50); passa(4000); ok(!log().contains("som:") && aberto(), "o áudio atrasado não toca por cima"); Central.audio = null;
     e.onStartCommand(new Intent(), 0, 2); ok(log().contains("frente") && aberto(), "ligar de novo não duplica");
     e.onStartCommand(new Intent().setAction(Escuta.PARAR), 0, 3); passa(60000); ok(!Escuta.viva && !aberto() && aviso() == null && PowerManager.presos == 0 && Guarda.p.m.get("ligada").equals(false), "parar solta tudo e não volta sozinha");
     liga(); Central.modo = "fora"; SpeechRecognizer.diz("Jarvis, liga a luz"); rede(); ok(!Escuta.viva && !Guarda.p.m.containsKey("acesso") && NotificationManager.UM.fim.contains("Autorize"), "acesso apagado na central: para e esquece");

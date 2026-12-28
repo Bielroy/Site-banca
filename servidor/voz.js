@@ -49,8 +49,13 @@ export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [],
     } catch (e) { registro.falha('voz_guardada', e); }
   }
   const letras = (dia = diaLocal()) => { const l = db.ajuste('uso_fala', {}); return l.dia === dia ? l : { n: 0 }; };
-  async function umPedaco(texto, id, pessoa) {
-    const modelo = env.MODELO_FALA || 'eleven_flash_v2_5', k = `${id}|${modelo}|${texto}`, vale = comum(texto); if (guardados.has(k)) return guardados.get(k); const d = vale && doDisco(k); // frase repetida não gasta cota
+  const fazendo = new Map(); // o mesmo pedaço pedido duas vezes ao mesmo tempo gasta uma vez só
+  function umPedaco(texto, id, pessoa) {
+    const modelo = env.MODELO_FALA || 'eleven_flash_v2_5', k = `${id}|${modelo}|${texto}`; if (guardados.has(k)) return guardados.get(k); if (fazendo.has(k)) return fazendo.get(k);
+    const p = fazer(texto, id, pessoa, modelo, k).finally(() => fazendo.delete(k)); fazendo.set(k, p); return p;
+  }
+  async function fazer(texto, id, pessoa, modelo, k) {
+    const vale = comum(texto), d = vale && doDisco(k); // frase repetida não gasta cota
     let audio = d; if (!audio) {
       const uso = letras(), pede = texto.length, meu = uso.por?.[pessoa?.id] || 0, outros = uso.outros || 0;
       if (!cabe({ teto: Number(env.VOZ_LETRAS_POR_DIA || 3000), papel: pessoa?.papel, total: uso.n, meu, outros, pede })) { if (pessoa?.papel === 'dono') cair('limite'); throw falhou('limite'); }
@@ -68,7 +73,7 @@ export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [],
   }
   const escolha = (pessoa) => ({ id: '', natural: true, ...db.ajuste(`voz:${pessoa}`, {}) });
   return {
-    listar, falar, ligada: () => !!chave(), escolha,
+    listar, falar, ligada: () => !!chave(), escolha, pronta: () => !(queda && Date.now() < queda.ate),
     async escolher(pessoa, { id = '', natural = true }) { id = String(id || '').slice(0, 60); if (id && !/^[\w-]+$/.test(id)) throw erro(400, 'Voz estranha.'); db.ajustar(`voz:${pessoa}`, { id, natural: natural !== false }); },
     /** Deixa a lista de vozes pronta. Falhar aqui não é problema de ninguém. */
     aquecer() { if (chave() && !(vozes || db.ajuste('vozes_lista'))) listar().catch(() => {}); },

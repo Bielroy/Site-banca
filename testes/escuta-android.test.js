@@ -17,7 +17,7 @@ const rodar = (args, input = '') => spawnSync('java', ['-Dfile.encoding=UTF-8', 
 test('app Android: a escuta compila contra o Android de mentira', { skip: semJava }, () => {
   pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'escuta-')); const arqs = [];
   for (const p of fs.readFileSync(path.join(AQUI, 'android-de-mentira.txt'), 'utf8').split(/^\/\/\/\/ /m).filter(Boolean)) { const i = p.indexOf('\n'), a = path.join(pasta, p.slice(0, i).trim()); fs.mkdirSync(path.dirname(a), { recursive: true }); fs.writeFileSync(a, p.slice(i + 1)); arqs.push(a); }
-  for (const n of ['Escuta', 'Conversa', 'Novo']) arqs.push(path.join(JAVA, `${n}.java`));
+  for (const n of ['Escuta', 'Conversa', 'Novo', 'Toca']) arqs.push(path.join(JAVA, `${n}.java`));
   const r = spawnSync('javac', ['-nowarn', '-encoding', 'UTF-8', '--release', '8', '-d', path.join(pasta, 'saida'), ...arqs], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
 });
 test('app Android: entende nome e despedida igual ao navegador', { skip: semJava }, () => {
