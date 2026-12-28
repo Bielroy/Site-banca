@@ -58,7 +58,7 @@ export function conferirBanco(arquivo) {
 /** Tira as conversas, as tarefas e as vozes de uma CÓPIA do banco, sem deixar resto nas páginas livres. Nunca chame com o banco em uso. */
 export function semConversas(copia) {
   const db = new DatabaseSync(copia);
-  try { const l = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversas','tarefas','vozes')").all(); if (l.length) db.exec(`PRAGMA journal_mode=DELETE; ${l.map((x) => `DELETE FROM ${x.name};`).join(' ')} VACUUM`); } finally { db.close(); }
+  try { const l = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversas','tarefas','vozes','ajustes')").all(); if (l.length) db.exec(`PRAGMA journal_mode=DELETE; ${l.map((x) => (x.name === 'ajustes' ? "DELETE FROM ajustes WHERE chave LIKE 'respostas:%';" : `DELETE FROM ${x.name};`)).join(' ')} VACUUM`); } finally { db.close(); }
 }
 
 /** Falhou no meio: volta tudo. O próprio SQLite pode já ter voltado. (db.isTransaction não serve: só existe a partir do Node 22.16.) */

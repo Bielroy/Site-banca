@@ -28,8 +28,8 @@ export function criarPesquisa({ db, url = 'https://pt.wikipedia.org/w/api.php', 
       return (Array.isArray(d.query?.pages) ? d.query.pages : []).filter((p) => p && typeof p.title === 'string').sort((a, b) => (a.index ?? 99) - (b.index ?? 99)).slice(0, 5).map((p) => ({ titulo: limpo(p.title).slice(0, 120), texto: limpo(p.extract).slice(0, 4000), url: /^https:\/\/pt\.wikipedia\.org\/wiki\//.test(p.fullurl || '') ? p.fullurl : `https://pt.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`, varios: !!p.pageprops && 'disambiguation' in p.pageprops }));
     } catch (e) { if (!castigo || Date.now() >= castigo) castigo = Date.now() + 5000; registro.falha('pesquisa', e); throw e; }
   }
-  async function paginas(termo) {
-    const k = plano(termo), g = guardado.get(k); if (g && Date.now() - g.em < VALE) return g.l; if (esperando >= 3) throw erro(429, 'Estou com várias pesquisas na fila.');
+  async function paginas(termo, denovo = false) {
+    const k = plano(termo), g = guardado.get(k); if (!denovo && g && Date.now() - g.em < VALE) return g.l; if (esperando >= 3) throw erro(429, 'Estou com várias pesquisas na fila.');
     esperando++; const vez = fila.then(() => pedir(termo)); fila = vez.catch(() => {}); try { const l = await vez; guardado.delete(k); guardado.set(k, { em: Date.now(), l }); if (guardado.size > 40) guardado.delete(guardado.keys().next().value); return l; } finally { esperando--; }
   }
   /** O artigo é mesmo sobre o termo? O título tem de conter tudo o que foi pedido, ou a primeira frase tem de trazer. */
@@ -40,9 +40,9 @@ export function criarPesquisa({ db, url = 'https://pt.wikipedia.org/w/api.php', 
   }
   return {
     /** q: { tipo, termo, verbo }. Devolve { texto, fontes?, links?, achou }. Nunca inventa: sem artigo que case, diz e oferece a busca. */
-    async procurar(q) {
+    async procurar(q, { denovo = false } = {}) {
       const { termo, tipo, verbo } = q, busca = [linkDeBusca(tipo === 'quem' ? `quem é ${termo}` : tipo === 'fez' ? `quem ${verbo} ${termo}` : tipo === 'quando' ? `quando ${verbo} ${termo}` : termo)]; let l;
-      try { l = await paginas(termo); } catch (e) { return { texto: `${e.publico ? e.message : 'Não consegui falar com a Wikipédia agora.'} Se quiser, abra a busca.`, links: busca, achou: false, falhou: true }; }
+      try { l = await paginas(termo, denovo); } catch (e) { return { texto: `${e.publico ? e.message : 'Não consegui falar com a Wikipédia agora.'} Se quiser, abra a busca.`, links: busca, achou: false, falhou: true }; }
       const { certa: p, varios } = escolher(l, termo); if (varios) return { texto: varios.length ? `"${termo}" pode ser mais de uma coisa: ${varios.map((x) => x.titulo).join('; ')}. Diga qual, com mais detalhe.` : `"${termo}" pode ser mais de uma coisa. Diga com mais detalhe.`, links: busca, achou: false };
       if (!p) return { texto: `Não achei nada confiável sobre "${termo}". Se quiser, abra a busca.`, links: busca, achou: false };
       const fontes = [{ url: p.url, nome: `Wikipédia: ${p.titulo}` }, NOMES]; if (tipo === 'quem' && cargo(termo)) return { texto: `Quem ocupa esse lugar muda, e eu não consigo garantir quem é hoje. O artigo "${p.titulo}" da Wikipédia pode ajudar.`, fontes: fontes.slice(0, 1), links: busca, achou: false };

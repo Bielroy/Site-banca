@@ -10,3 +10,8 @@ export function encerra(frase, nome = '') {
   if (n) t = t.replace(new RegExp(`^${n} | ${n}$`, 'g'), '').trim();
   return !!t && t !== 'so' && TUDO.test(t);
 }
+/** "Para", "chega", "silêncio", sozinhos: quer que ela se cale agora. "Para a TV" e "chega de ar" são outra coisa. */
+export function cala(frase, nome = '') {
+  const n = limpar(nome).replace(/[^a-z0-9 ]/g, ''); let t = limpar(frase).replace(/[,.!]/g, ' ').replace(/\b(por favor|jarvis|ai|agora)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (n) t = t.replace(new RegExp(`^${n} | ${n}$`, 'g'), '').trim();
+  return /^(?:(?:ja )?(?:para|pare|parar|parou|chega|basta)(?: de (?:falar|responder|conversar))?|(?:faz |faca )?silencio|psiu|sh+|(?:fica |fique )?(?:quiet[oa]|calad[oa])|cala(?: a)? boca|cale se|(?:para|chega)(?: (?:para|chega))+)$/.test(t);
+}

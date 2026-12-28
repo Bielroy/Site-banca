@@ -13,6 +13,7 @@ import { criarTarefas } from './tarefas.js';
 import { criarClima } from './clima.js';
 import { criarQuem } from './quem.js';
 import { criarFrases } from './frases.js';
+import { criarLembradas } from './lembradas.js';
 import { criarPesquisa } from './pesquisa.js';
 import { indice } from '../comum/semelhanca.js';
 import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
@@ -45,7 +46,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
   const ia = criarIA({ db, env, url: urlIA, urlGemini, ...(agoraIA ? { agora: agoraIA } : {}), registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, pesquisa, habitos, env, registro });
+  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), assistente = criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const voz = criarVoz({ db, env, base: urlVoz, registro });
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, ia, casa, cameras, copias, registro, livre });
@@ -69,7 +70,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'GET /api/inicio': [true, ({ s }) => ({ eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: voz.ligada() && pode(s.pessoa, 'voz_paga'), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
-    'POST /api/conversa': [true, async ({ s, c }) => { const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz' }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; }],
+    'POST /api/conversa': [true, async ({ s, c, res }) => { const corte = new AbortController(); res.on('close', () => { if (!res.writableEnded) corte.abort(); }); /* a tela desistiu (já pediu outra coisa): a pergunta geral para de esperar a IA */ const r = await assistente.conversar({ pessoa: s.pessoa, sessao: s, frase: c.frase, origem: c.escuta ? 'escuta' : 'voz', sinal: corte.signal }); if (r.esqueceu) quem.apagar(s.pessoa.id); return r; }],
     'POST /api/quem/comecar': [true, ({ s }) => { exige(s, 'cadastrar_voz'); return { ok: true }; }], // pede a digital antes de gravar, não depois
     'POST /api/quem/cadastrar': [true, ({ s, c }) => { exige(s, 'cadastrar_voz'); quem.cadastrar(s.pessoa, c); reg(s, 'cadastrou a própria voz'); return quem.meu(s.pessoa); }],
     'POST /api/quem/apagar': [true, ({ s }) => { if (quem.apagar(s.pessoa.id)) reg(s, 'apagou a própria voz'); return { ok: true }; }],
@@ -98,7 +99,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
     'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
-    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'respostas']) db.ajustar(`${k}:${c.id}`, null); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar("DELETE FROM atalhos WHERE pessoa=? AND tipo='siri'", s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/escuta': [true, ({ s }) => { if (!pode(s.pessoa, 'atalhos')) exige(s, 'atalhos'); return contas.escutas(s.pessoa.id); }],
@@ -197,7 +198,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     if (emManutencao) return; emManutencao = true;
     try {
       await Promise.all([
-        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('tarefas', () => tarefas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('costumes', () => habitos.faxina()),
+        tarefa('limpeza', () => contas.limpar()), tarefa('conversas', () => conversas.limpar()), tarefa('tarefas', () => tarefas.limpar()), tarefa('uso_ia', () => ia.limpar()), tarefa('respostas', () => lembradas.limpar()), tarefa('costumes', () => habitos.faxina()),
         tarefa('copia', async () => { try { await copias.fazer(); avisos.copia = null; } catch (e) { avisos.copia = 'A cópia de segurança falhou.'; throw e; } }),
         tarefa('faxina', () => cameras.faxina()),
         tarefa('analise', () => habitos.semanal(() => { const p = contas.listar().find((x) => x.papel === 'dono' && !x.vencida); return p && contas.pessoa(p.id); })),

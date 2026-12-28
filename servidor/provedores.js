@@ -2,12 +2,18 @@
 //   ligado() -> dá para usar?       pedir({ modelo, corpo, prazo }) -> resposta no formato da Anthropic { content, stop_reason, usage }, ou erro com "code".
 // O resto da central (cota, teto, agentes) não muda. "corpo" chega com system, messages, tools e max_tokens.
 // Erro com "recusada" quer dizer que a empresa respondeu e não gerou nada. A chave vai só no cabeçalho, e nenhum pedido segue redirecionamento, para ela não ir parar em outro endereço.
+/** O motivo da recusa, só o código. O Google responde de dois jeitos: {error:{code}} e, por exemplo com chave inválida, uma LISTA [{error:{status,details:[{reason}]}}]. A mensagem nunca sai daqui: ela pode repetir a frase da pessoa. */
+export function motivoCru(d) {
+  const e = (Array.isArray(d) ? d.find((x) => x?.error) : d)?.error; if (!e || typeof e !== 'object') return null;
+  const l = [Array.isArray(e.details) ? e.details.find((x) => typeof x?.reason === 'string')?.reason : null, typeof e.code === 'string' ? e.code : null, e.status, e.type].map((x) => (typeof x === 'string' ? x.toLowerCase() : '')); return l.find((x) => /^[a-z_]{1,40}$/.test(x)) || null;
+}
+const prazoOu = (prazo, sinal) => (sinal ? AbortSignal.any([AbortSignal.timeout(prazo), sinal]) : AbortSignal.timeout(prazo));
 const falhou = (r, tipo) => Object.assign(new Error('A IA recusou o pedido.'), { recusada: true, http: r.status, tipo, code: `http_${r.status}${/^[a-z_]{1,40}$/.test(tipo || '') ? `_${tipo}` : ''}` });
 export const criarProvedores = ({ env = process.env, url = 'https://api.anthropic.com/v1/messages', urlGemini = 'https://generativelanguage.googleapis.com/v1beta/interactions' } = {}) => ({
   anthropic: {
     ligado: () => !!env.ANTHROPIC_API_KEY,
-    async pedir({ modelo, corpo, prazo }) {
-      const r = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: modelo, ...corpo }), signal: AbortSignal.timeout(prazo) });
+    async pedir({ modelo, corpo, prazo, sinal }) {
+      const r = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: modelo, ...corpo }), signal: prazoOu(prazo, sinal) });
       if (!r.ok) { const x = (await r.json().catch(() => null))?.error, e = falhou(r, x?.type); if (r.status === 402 || x?.type === 'billing_error' || /credit balance/i.test(x?.message || '')) e.semSaldo = true; throw e; }
       return r.json();
     },
@@ -15,15 +21,15 @@ export const criarProvedores = ({ env = process.env, url = 'https://api.anthropi
   // API Interactions do Google. Só ia.geral() chega aqui: nada da casa passa por este caminho.
   gemini: {
     ligado: () => !!env.GEMINI_API_KEY?.trim() && /^sim$/i.test(env.GEMINI_LIGADO?.trim() || ''),
-    async pedir({ modelo, corpo, prazo }) {
-      const r = await fetch(urlGemini, { method: 'POST', redirect: 'error', headers: { 'x-goog-api-key': env.GEMINI_API_KEY.trim(), 'content-type': 'application/json' }, body: JSON.stringify(paraGemini(modelo, corpo)), signal: AbortSignal.timeout(prazo) });
-      const d = await r.json().catch(() => null); if (!r.ok) throw falhou(r, d?.error?.code); return doGemini(d);
+    async pedir({ modelo, corpo, prazo, sinal }) {
+      const r = await fetch(urlGemini, { method: 'POST', redirect: 'error', headers: { 'x-goog-api-key': env.GEMINI_API_KEY.trim(), 'content-type': 'application/json' }, body: JSON.stringify(paraGemini(modelo, corpo)), signal: prazoOu(prazo, sinal) });
+      const d = await r.json().catch((e) => { if (['TimeoutError', 'AbortError'].includes(e?.name)) throw e; return null; }); if (!r.ok) throw falhou(r, motivoCru(d)); return doGemini(d);
     },
   },
 });
 
 /** Formato da Anthropic -> Interactions. store:false pede para o Google não guardar a conversa para retomar depois. */
-export function paraGemini(modelo, { system, messages, tools, max_tokens }) {
+export function paraGemini(modelo, { system, messages, tools, max_tokens, pensar = 'low' }) {
   const nomes = new Map(), texto = (t) => [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t) }], input = [];
   for (const { role, content } of messages) {
     const l = typeof content === 'string' ? [{ type: 'text', text: content }] : content; for (const b of l) if (b.type === 'tool_use') nomes.set(b.id, b.name);
@@ -34,7 +40,7 @@ export function paraGemini(modelo, { system, messages, tools, max_tokens }) {
       else if (b.type === 'tool_result') input.push({ type: 'function_result', call_id: b.tool_use_id, name: nomes.get(b.tool_use_id), result: texto(b.content) });
     }
   }
-  return { model: modelo, store: false, ...(system ? { system_instruction: system } : {}), input, ...(tools?.length ? { tools: tools.map((f) => ({ type: 'function', name: f.name, description: f.description, parameters: f.input_schema })) } : {}), generation_config: { max_output_tokens: max_tokens, thinking_level: 'low' } };
+  return { model: modelo, store: false, ...(system ? { system_instruction: system } : {}), input, ...(tools?.length ? { tools: tools.map((f) => ({ type: 'function', name: f.name, description: f.description, parameters: f.input_schema })) } : {}), generation_config: { max_output_tokens: max_tokens, thinking_level: pensar } };
 }
 /** Interactions -> formato da Anthropic. Os passos originais vão junto, para devolver na próxima volta. */
 export function doGemini(d) {

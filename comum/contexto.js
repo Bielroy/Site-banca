@@ -76,7 +76,7 @@ export function completar(frase, aps, mem = {}, agora = Date.now()) {
   const t = limpar(frase).replace(/\b(por favor|pra mim|para mim|jarvis)\b/g, '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   const recente = mem.acao && agora - mem.em < CURTA, usado = () => aps.filter((a) => mem.alvo?.includes(a.id));
 
-  if (/^(repete|repetir|o que (voce )?(disse|falou)|como e)$/.test(t)) return nada(mem.ultimaFala || 'Ainda não falei nada.');
+  if (/^((pode |voce pode |da pra )?(repete|repetir)( (isso|de novo|a resposta|o que (voce )?(disse|falou)))?|(fala|diz|fale)( isso)? (de novo|outra vez)|(o que|que) (foi )?(que )?(voce )?(disse|falou)( mesmo)?|como e|nao (ouvi|escutei)( direito| nada)?)$/.test(t)) return nada(mem.ultimaFala || 'Ainda não falei nada.');
   if (/^(o que|quais (aparelhos )?|tem (alguma coisa|algo)) ?(ta|esta|estao|tao)? ?(ligad[oa]s?)( agora| em casa)?$/.test(t)) {
     const on = aps.filter((a) => a.tipo !== 'camera' && a.tipo !== 'geladeira' && a.estado?.ligado);
     return nada(on.length ? `Ligados agora: ${on.map((a) => a.nome).join(', ')}.` : 'Está tudo desligado.');

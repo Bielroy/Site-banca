@@ -20,7 +20,7 @@ export function perguntaTempo(frase, { recente = false } = {}) {
   if (!quando) { const m = /\b(?:n[ao] |de |para |pra |ess[ae] |est[ae] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?: ?feira)?(?: que vem)?\b/.exec(t); if (m) { quando = DIAS.indexOf(m[1]); t = t.replace(m[0], ' '); } }
   t = t.replace(/\s+/g, ' ').trim(); const solta = t;
   const l = / (?:em|no|na|de|do|da|para|pra) ([a-z][a-z' ]{2,39})$/.exec(t), testa = (x) => (CHUVA.test(x) ? 'chuva' : GERAL.test(x) ? 'geral' : GRAUS.test(x) ? 'graus' : null);
-  let sobre = testa(t); if (!sobre && l) { sobre = testa(t.slice(0, l.index).trim()); if (sobre) lugar = l[1].trim(); }
+  let sobre = testa(t); if (!sobre && l) { sobre = testa(t.slice(0, l.index).trim()); if (sobre === 'graus' && !/ (em|no|na) /.test(l[0])) return null; /* "temperatura do sol" não é cidade; "em Santos" é */ if (sobre) lugar = l[1].trim(); }
   if (!sobre && recente && quando !== null && /^(e\b ?)?(como fica|vai (chover|ficar)|chove)?$/.test(solta)) sobre = /chov|chuv/.test(solta) ? 'chuva' : 'geral';
   if (t === 'tempo' && quando === null) return null; // "tempo" sozinho pode ser qualquer coisa
   // "está quente?" e "quantos graus?" dentro de casa são sobre o ar; só vira tempo com "lá fora" ou um dia

@@ -19,9 +19,9 @@ test('texto da internet continua sem mandar na casa nas perguntas seguintes', as
 });
 test('cota conta chamadas, é dividida por pessoa e guarda a parte do dono', async (t) => {
   let n = 0; const f = await ia(t, (c) => { n++; return typeof ultima(c) === 'string' ? usa('listar_aparelhos', {}) : texto('pronto'); }), m = await montar(f.opc({ IA_PEDIDOS_POR_DIA: '10' })); t.after(m.fim); const cri = await m.gente('crianca'), mor = await m.gente('morador'), mor2 = await m.gente('morador');
-  assert.match((await diz(cri, 'conta uma novidade aí')).texto, /pronto/); assert.match((await diz(cri, 'conta outra novidade aí')).texto, /limite/); assert.equal(n, 2, 'criança: 20% das chamadas');
-  for (let i = 0; i < 4; i++) await diz(mor, `conta a novidade ${i} aí`); assert.equal(n, 7, 'morador: metade'); await diz(mor2, 'conta uma novidade aí'); await diz(mor2, 'conta outra novidade aí'); assert.equal(n, 8, 'os outros juntos não passam de 80%');
-  assert.match((await diz(m.dono, 'conta uma novidade aí')).texto, /pronto/); assert.match((await diz(m.dono, 'conta outra novidade aí')).texto, /limite/); assert.equal(n, 10, 'o teto da casa vale para todos');
+  assert.match((await diz(cri, 'inventa um apelido engraçado')).texto, /pronto/); assert.match((await diz(cri, 'inventa outro apelido engraçado')).texto, /limite/); assert.equal(n, 2, 'criança: 20% das chamadas');
+  for (let i = 0; i < 4; i++) await diz(mor, `inventa o apelido ${i} engraçado`); assert.equal(n, 7, 'morador: metade'); await diz(mor2, 'inventa um apelido engraçado'); await diz(mor2, 'inventa outro apelido engraçado'); assert.equal(n, 8, 'os outros juntos não passam de 80%');
+  assert.match((await diz(m.dono, 'inventa um apelido engraçado')).texto, /pronto/); assert.match((await diz(m.dono, 'inventa outro apelido engraçado')).texto, /limite/); assert.equal(n, 10, 'o teto da casa vale para todos');
 });
 test('voz paga: "Só ver" não usa, e ninguém gasta a parte do dono', async (t) => {
   const f = await falso(t, (q, r) => (q.url === '/v1/voices' ? r.end('{"voices":[{"voice_id":"a","name":"Ana"}]}') : r.end('mp3'))), m = await montar({ urlVoz: f.url, env: { ELEVENLABS_API_KEY: 'k', OPENAI_API_KEY: 'k', VOZ_LETRAS_POR_DIA: '100' } }); t.after(m.fim); const lei = await m.gente('leitura'), cri = await m.gente('crianca'), fala = async (x, l) => (await x.post('/api/falar', { texto: l.repeat(20) })).st;
@@ -29,18 +29,18 @@ test('voz paga: "Só ver" não usa, e ninguém gasta a parte do dono', async (t)
   assert.equal(await fala(cri, 'a'), 200); assert.equal(await fala(cri, 'b'), 429); for (const l of 'cdef') await fala(await m.gente('morador'), l); assert.equal(await fala(m.dono, 'g'), 200, 'sobrou para o dono'); assert.equal(await fala(m.dono, 'h'), 429);
 });
 test('histórico enviado tem teto, em pares inteiros, e falha não entra', async (t) => {
-  let fora = false; const f = await ia(t, () => (fora ? null : texto('resposta '.repeat(60)))), m = await montar(f.opc()); t.after(m.fim); const { dono } = m; for (let i = 0; i < 15; i++) await diz(dono, `conta a novidade ${i} aí`);
-  const msgs = f.pedidos.at(-1).c.messages; assert.equal(msgs.length % 2, 1); assert.equal(msgs[0].role, 'user'); assert.equal(msgs.at(-3).content, 'conta a novidade 13 aí'); const letras = msgs.slice(0, -1).reduce((s, x) => s + x.content.length, 0); assert.ok(letras <= 6000 && letras > 4500, String(letras));
-  fora = true; assert.match((await diz(dono, 'conta a que falhou aí')).texto, /IA/); fora = false; await diz(dono, 'conta mais uma aí'); assert.ok(!JSON.stringify(f.pedidos.at(-1).c).includes('falhou'));
+  let fora = false; const f = await ia(t, () => (fora ? null : texto('resposta '.repeat(60)))), m = await montar(f.opc()); t.after(m.fim); const { dono } = m; for (let i = 0; i < 15; i++) await diz(dono, `inventa o apelido ${i} engraçado`);
+  const msgs = f.pedidos.at(-1).c.messages; assert.equal(msgs.length % 2, 1); assert.equal(msgs[0].role, 'user'); assert.equal(msgs.at(-3).content, 'inventa o apelido 13 engraçado'); const letras = msgs.slice(0, -1).reduce((s, x) => s + x.content.length, 0); assert.ok(letras <= 6000 && letras > 4500, String(letras));
+  fora = true; assert.match((await diz(dono, 'inventa o que falhou engraçado')).texto, /IA/); fora = false; await diz(dono, 'inventa mais um engraçado'); assert.ok(!JSON.stringify(f.pedidos.at(-1).c).includes('falhou'));
 });
 test('tokens anotados por dia, pessoa e modelo; sem resposta fica a estimativa', async (t) => {
-  let fora = false; const f = await ia(t, () => (fora ? null : texto('oi', { input_tokens: 100, cache_read_input_tokens: 20, output_tokens: 7 }))), m = await montar(f.opc({ MODELO_IA: 'modelo-x', TETO_HAIKU_USD: '50' /* modelo inventado conta como o mais caro */ })); t.after(m.fim); const { c, dono } = m; await diz(dono, 'conta uma novidade aí'); await diz(dono, 'conta outra novidade aí'); fora = true; await diz(dono, 'conta mais outra aí');
+  let fora = false; const f = await ia(t, () => (fora ? null : texto('oi', { input_tokens: 100, cache_read_input_tokens: 20, output_tokens: 7 }))), m = await montar(f.opc({ MODELO_IA: 'modelo-x', TETO_HAIKU_USD: '50' /* modelo inventado conta como o mais caro */ })); t.after(m.fim); const { c, dono } = m; await diz(dono, 'inventa um apelido engraçado'); await diz(dono, 'inventa outro apelido engraçado'); fora = true; await diz(dono, 'inventa mais outro engraçado');
   const l = c.db.todos('SELECT * FROM uso_ia_dia'); assert.equal(l.length, 1); const eu = (await dono.get('/api/inicio')).d.eu.id; assert.deepEqual({ ...l[0], estimada: 0 }, { dia: diaLocal(), pessoa: eu, agente: 'jarvis', modelo: 'modelo-x', chamadas: 3, falhas: 1, estimada: 0, entrada: 240, saida: 14 }); assert.ok(l[0].estimada > 1000 && l[0].estimada < 12000, String(l[0].estimada));
   c.db.rodar("INSERT INTO uso_ia_dia (dia,pessoa,agente,modelo) VALUES ('2020-01-01','p','jarvis','m')"); await c.manutencao(); assert.equal(c.db.um('SELECT COUNT(*) n FROM uso_ia_dia').n, 1, 'guarda por 90 dias');
 });
 test('no máximo duas perguntas à IA por pessoa ao mesmo tempo', async (t) => {
   let junto = 0, pico = 0; const f = await ia(t, async () => { pico = Math.max(pico, ++junto); await new Promise((r) => setTimeout(r, 200)); junto--; return texto('pronto'); }), m = await montar(f.opc()); t.after(m.fim);
-  const l = await Promise.all([1, 2, 3, 4].map((i) => diz(m.dono, `conta a novidade ${i} aí`))); assert.equal(pico, 2); assert.equal(l.filter((x) => /pedido anterior/.test(x.texto)).length, 2); assert.equal((await diz(m.dono, 'conta mais uma aí')).texto, 'pronto');
+  const l = await Promise.all([1, 2, 3, 4].map((i) => diz(m.dono, `inventa o apelido ${i} engraçado`))); assert.equal(pico, 2); assert.equal(l.filter((x) => /pedido anterior/.test(x.texto)).length, 2); assert.equal((await diz(m.dono, 'inventa mais um engraçado')).texto, 'pronto');
 });
 test('erro que a IA corrigiu não aparece na resposta', async (t) => {
   let ar; const f = await ia(t, (c, n) => (n === 1 ? usa('comandar_aparelho', { aparelho_id: ar, acao: 'temperatura' }) : n === 2 ? usa('comandar_aparelho', { aparelho_id: ar, acao: 'temperatura', valor: 23 }) : n === 3 ? texto('ok') : n === 4 ? usa('comandar_aparelho', { aparelho_id: ar, acao: 'temperatura' }) : texto('ok'))), m = await montar(f.opc()); t.after(m.fim); ar = m.ap('Ar', 'ar', 'Quarto');
