@@ -62,3 +62,18 @@ function resto(d, x) {
   const l = (d.horas || []).map((c, h) => [h, c]).filter(([h, c]) => h > d.hora && tem(c)); if (!l.length) return d.hora >= 23 ? 'O dia já está acabando; pergunte de amanhã.' : chance(x?.chance, '');
   const [h, c] = l.reduce((m, y) => (y[1] > m[1] ? y : m)); return chance(c, `, mais perto das ${h} h`);
 }
+
+/** Sol, umidade, vento, UV, sensação e máxima: 'nasce' | 'poe' | 'umidade' | 'vento' | 'uv' | 'sensacao' | 'faixa', ou null. */
+export function perguntaCeu(frase) {
+  const t = limpar(frase).replace(/,/g, ' '); if (/\b(liga|desliga|apaga|acende|todo dia|todos os dias|se (?!poe)|avisa|lembra|quarto|sala|dentro)\b/.test(t)) return null;
+  if (/\bsol\b.*\b(nasce|nascer)\b|\b(nascer do sol|amanhece)\b/.test(t)) return 'nasce'; if (/\bsol\b.*\b(poe|se poe|por)\b|\b(por do sol|anoitece|escurece)\b/.test(t) && /\b(hora|horas|que horas|quando)\b/.test(t)) return 'poe';
+  if (/\bumidade\b|\bar\b.*\b(seco|umido)\b/.test(t) && !/\b(modo|bota|coloca|deixa)\b/.test(t)) return 'umidade'; if (/\b(ventando|velocidade do vento|vento (la fora|hoje|forte)|muito vento)\b/.test(t)) return 'vento'; if (/\b(indice )?uv\b|\bprotetor solar\b/.test(t)) return 'uv'; if (/\bsensacao termica\b/.test(t)) return 'sensacao';
+  return /\bmaxima\b.*\bminima\b|\bminima\b.*\bmaxima\b|^qual a (maxima|minima)( de)? hoje$/.test(t) ? 'faixa' : null;
+}
+export function responderCeu(d, q) {
+  const h = d.dias.find((x) => x.dia === d.hoje) || {}, a = d.agora, em = `Em ${d.cidade}`, hm = (s) => s.replace(/^0/, '').replace(':', 'h').replace(/h00$/, 'h'), nao = `Não recebi esse dado para ${d.cidade} agora.`;
+  if (q === 'nasce') return h.nasce ? `${em}, o sol nasce às ${hm(h.nasce)}.` : nao; if (q === 'poe') return h.poe ? `${em}, o sol se põe às ${hm(h.poe)}.` : nao;
+  if (q === 'umidade') return tem(a.umidade) ? `${em}, a umidade do ar lá fora está em ${Math.round(a.umidade)}%${a.umidade < 30 ? ', bem seco. Beba água e evite exercício no calor' : a.umidade < 40 ? ', um pouco seco' : ''}.` : nao; if (q === 'vento') return tem(a.vento) ? `${em}, o vento está a ${Math.round(a.vento)} km por hora${a.vento >= 40 ? ', forte' : a.vento >= 20 ? ', moderado' : ', fraco'}.` : nao;
+  if (q === 'uv') return tem(h.uv) ? `${em}, o índice UV chega a ${Math.round(h.uv)} hoje${h.uv >= 8 ? ', muito alto. Evite o sol do meio do dia e use protetor' : h.uv >= 6 ? ', alto. Use protetor' : h.uv >= 3 ? ', moderado' : ', baixo'}.` : nao; if (q === 'sensacao') return tem(a.sensacao) ? `${em}, a sensação é de ${g(a.sensacao)}, com ${g(a.temperatura)} no termômetro.` : nao;
+  return tem(h.min) && tem(h.max) ? `${em}, hoje faz de ${Math.round(h.min)} a ${g(h.max)}.` : nao;
+}

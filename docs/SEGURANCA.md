@@ -68,3 +68,7 @@ O banco que estava em uso não é apagado: fica em `dados/casa.db.antes-...`. Qu
 ## Revisão
 
 A v1 passou por uma revisão que tentou furar o código. Achou 14 falhas, todas corrigidas; as principais têm teste em `testes/revisao.test.js`.
+
+## Documentos importados
+
+São lidos em um processo à parte, com limite de memória e de tempo, e guardados cifrados por pessoa. O conteúdo é tratado como informação, nunca como ordem, e não vai para IA de fora. A voz local e os modelos são conferidos por soma antes de instalar.

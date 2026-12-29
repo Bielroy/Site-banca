@@ -64,7 +64,7 @@ test('"estuda sobre", "isso está errado", apagar, desligar e "esquece tudo"', a
   await m.diz('isso está errado'); assert.ok(!/duas luas/.test((await m.diz('quantas luas tem Marte')).texto), 'não repete a que foi recusada');
   let a = await m.aprendi(); assert.equal((await m.dono.post('/api/aprendi/estudo', { id: a.estudos[0].id })).st, 200); assert.equal((await m.aprendi()).estudos.length, 0); assert.equal((await m.dono.post('/api/aprendi/estudo', { id: 'x' })).st, 404);
   await m.dono.post('/api/aprendi/estudo', { ligado: false }); const n = m.saiu.length; await m.diz('quantas crateras tem Marte'); assert.equal(m.saiu.length, n, 'desligado não lê'); await m.dono.post('/api/aprendi/estudo', { ligado: true });
-  await m.diz('estuda sobre Marte'); await m.diz('esquece tudo'); a = await m.aprendi(); assert.deepEqual([a.estudos.length, a.itens.length, a.estuda], [0, 0, true]); assert.equal(m.c.saber.quantos(), 0); assert.match((await m.diz('estuda sobre Marte')).texto, /inteiro/, 'continua funcionando depois');
+  await m.diz('estuda sobre Marte'); await m.diz('esquece tudo'); await m.diz('sim'); a = await m.aprendi(); assert.deepEqual([a.estudos.length, a.itens.length, a.estuda], [0, 0, true]); assert.equal(m.c.saber.quantos(), 0); assert.match((await m.diz('estuda sobre Marte')).texto, /inteiro/, 'continua funcionando depois');
 });
 test('cada pessoa só vê o que ela estudou; vai cifrado; não entra na cópia; sem acesso à internet não lê', async (t) => {
   const m = await central(t), outro = await m.gente('morador'); await m.diz('estuda sobre Marte'); assert.equal((await m.aprendi(outro)).estudos.length, 0); assert.ok(!/Fobos|Marte/.test(JSON.stringify(m.c.db.todos('SELECT * FROM estudos'))));

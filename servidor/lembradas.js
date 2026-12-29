@@ -4,20 +4,22 @@
 import { limpar } from '../comum/entender.js';
 import { chaveDe, mesma, mesmaResposta } from '../comum/mesma.js';
 import { criarIndiceVivo } from '../comum/semelhanca.js';
+import { perto as proximidade, mesmoSentido } from './sentido.js';
 import { id as novoId } from './util.js';
 import { criarRegistro } from './registro.js';
 
 const MAX = 1000, FALTAS = 100, JEITOS = 8, VALE = 180 * 86400000, PERTO = 0.5;
-export function criarLembradas({ db, cofre, registro = criarRegistro(), max = MAX }) {
+export function criarLembradas({ db, cofre, registro = criarRegistro(), max = MAX, sentido = null }) {
   const rotulo = (l) => `aprendido:${l.id}:${l.pessoa}`, abertas = new Map(); // pessoa -> { itens: Map(id -> item), ix }: só as duas últimas pessoas ficam decifradas na memória
   function abrir(p) {
     let a = abertas.get(p); if (a) { abertas.delete(p); abertas.set(p, a); return a; } a = { itens: new Map(), ix: criarIndiceVivo() };
     for (const l of db.todos('SELECT * FROM aprendidos WHERE pessoa=?', p)) { let d; try { d = cofre.abrir(l.dados, rotulo(l)); } catch (e) { registro.falha('aprendidos', e); continue; } const x = { id: l.id, tipo: l.tipo, em: l.em, usado: l.usado, vezes: l.vezes, ...d }; a.itens.set(x.id, x); x.jeitos.forEach((f, i) => a.ix.por(`${x.id}|${i}`, chaveDe(f)?.k || f)); }
     abertas.set(p, a); if (abertas.size > 2) abertas.delete(abertas.keys().next().value); return a;
   }
+  const pontosDe = new Map(); // id -> { f, v }: o ponto de cada pergunta, feito quando precisa
   const vivo = (x, agora) => x.tipo === 'falta' || x.r.de === 'pessoa' || agora - x.em < VALE;
   function gravar(p, x) { const l = { id: x.id, pessoa: p }; db.rodar('INSERT INTO aprendidos (id,pessoa,tipo,em,usado,vezes,dados) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET tipo=excluded.tipo,em=excluded.em,usado=excluded.usado,vezes=excluded.vezes,dados=excluded.dados', x.id, p, x.tipo, x.em, x.usado, x.vezes, cofre.fechar({ jeitos: x.jeitos, r: x.r }, rotulo(l))); }
-  function tirar(p, id) { const a = abrir(p), x = a.itens.get(String(id || '')); if (!x) return null; x.jeitos.forEach((_, i) => a.ix.tirar(`${x.id}|${i}`)); a.itens.delete(x.id); db.rodar('DELETE FROM aprendidos WHERE id=? AND pessoa=?', x.id, p); return x; }
+  function tirar(p, id) { const a = abrir(p), x = a.itens.get(String(id || '')); if (!x) return null; x.jeitos.forEach((_, i) => a.ix.tirar(`${x.id}|${i}`)); a.itens.delete(x.id); pontosDe.delete(x.id); db.rodar('DELETE FROM aprendidos WHERE id=? AND pessoa=?', x.id, p); return x; }
   /** Os itens perto desta pergunta, do mais perto ao mais longe. */
   const vizinhos = (a, c, n = 8) => { const v = new Set(); for (const { id, nota } of a.ix.buscar(c.k, n)) if (nota >= PERTO) v.add(a.itens.get(id.split('|')[0])); return [...v].filter(Boolean); };
   /** As palavras que só uma das perguntas tem podem ser enfeite ("altura total")? Não, se aparecem na resposta ("altura" e "peso") ou se são muitas. */
@@ -43,6 +45,13 @@ export function criarLembradas({ db, cofre, registro = criarRegistro(), max = MA
     /** A resposta aprendida para esta pergunta, ou null. Conta o uso. */
     achar(p, frase, agora = Date.now()) {
       const c = chaveDe(frase); if (!c) return null; return seguro(() => { const x = vizinhos(abrir(p), c).find((y) => y.tipo === 'sabe' && vivo(y, agora) && y.em <= agora + 86400000 && igual(y, c)); if (!x) return null; x.vezes++; x.usado = agora; db.rodar('UPDATE aprendidos SET vezes=?,usado=? WHERE id=?', x.vezes, agora, x.id); return { ...x.r, id: x.id }; });
+    },
+    /** Dita com outras palavras: compara o sentido. Achou, guarda este jeito também, e da próxima vez nem precisa do modelo. */
+    async acharSentido(p, frase, agora = Date.now()) {
+      if (!sentido?.ligado() || !chaveDe(frase)) return null; const l = [...abrir(p).itens.values()].filter((x) => x.tipo === 'sabe' && vivo(x, agora)); if (!l.length) return null;
+      const v = await sentido.ponto(frase, 2500); if (!v) return null; const faltam = l.filter((x) => !pontosDe.has(x.id)).slice(0, 60); if (faltam.length) { const q = await sentido.pontos(faltam.map((x) => x.jeitos[0]), 2500); if (q) faltam.forEach((x, i) => pontosDe.set(x.id, { f: x.jeitos[0], v: q[i] })); }
+      let m = null; for (const x of l) { const y = pontosDe.get(x.id); if (!y) continue; const n = proximidade(v, y.v); if (n >= 0.84 && (!m || n > m.n) && mesmoSentido(frase, y.f, n)) m = { x, n }; } const vivoAinda = m && abrir(p).itens.get(m.x.id); if (!vivoAinda) return null;
+      return seguro(() => { const x = vivoAinda; x.vezes++; x.usado = agora; if (x.jeitos.length < JEITOS && !x.jeitos.includes(frase)) { x.jeitos.push(frase); abrir(p).ix.por(`${x.id}|${x.jeitos.length - 1}`, chaveDe(frase).k); } gravar(p, x); return { ...x.r, id: x.id }; });
     },
     /** Ficou sem resposta: anota a pergunta, para ensinar depois. */
     faltou(p, frase, agora = Date.now()) { const c = chaveDe(frase); if (!c) return; seguro(() => { const x = vizinhos(abrir(p), c).find((y) => igual(y, c)); if (x?.tipo === 'falta') { x.vezes++; x.usado = agora; gravar(p, x); } else if (!x || !vivo(x, agora)) { if (x) tirar(p, x.id); entrar(p, { id: novoId(), tipo: 'falta', em: agora, usado: agora, vezes: 1, jeitos: [frase], r: null }); } }); },

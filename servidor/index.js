@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,14 @@ import { criarEstudo } from './estudo.js';
 import { indice } from '../comum/semelhanca.js';
 import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
 import { criarVoz, emPedacos } from './voz.js';
+import { criarVozLocal } from './voz-local.js';
+import { criarAoVivo } from './aovivo.js';
+import { criarGuardados } from './guardados.js';
+import { criarLembretes } from './lembretes.js';
+import { criarSentido } from './sentido.js';
+import { criarDocumentos } from './documentos.js';
+import { criarAfazeres } from './afazeres.js';
+import { JANELAS, PADRAO_JANELA } from '../comum/janela.js';
 import { criarR2 } from './r2.js';
 import { criarProjecao } from './projecao.js';
 import { criarCopias } from './copias.js';
@@ -30,6 +39,7 @@ import { criarDiagnostico } from './diagnostico.js';
 import { limitador, erro, hash, id, texto, discoLivre } from './util.js';
 import { pode, PEDE_PASSKEY, PAPEIS } from '../comum/politica.js';
 
+net.setDefaultAutoSelectFamilyAttemptTimeout?.(2500); // o padrão (0,25 s por endereço) é curto para rede de celular: a IA e a voz davam "sem internet" à toa
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const CABECALHOS = {
@@ -37,7 +47,10 @@ const CABECALHOS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'microphone=(self), camera=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)', 'cross-origin-opener-policy': 'same-origin',
 };
 
-export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlGemini, agoraIA, urlVoz, opcClima, opcPesquisa, segmento, passo, prazoFila, opcTv, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
+/** Tem internet? Dois endereços de infraestrutura, sem dado nenhum da casa. */
+async function pingar() { try { await Promise.any(['https://1.1.1.1/', 'https://pt.wikipedia.org/'].map((x) => fetch(x, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) }))); return true; } catch { return false; } }
+
+export function criarCentral({ pasta, env = process.env, demo = false, urlIA, urlGemini, agoraIA, urlVoz, opcClima, opcPesquisa, segmento, passo, prazoFila, opcTv, opcVozLocal, opcLembretes, testarRede = pingar, discoLivre: livre = () => discoLivre(pasta), registro = criarRegistro(), manutencaoEm = 60000 } = {}) {
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
   const origem = (env.ORIGEM || `http://localhost:${env.PORTA || 8787}`).replace(/\/$/, ''), https = origem.startsWith('https:');
   if (!https && !/^http:\/\/localhost(:\d+)?$/.test(origem)) throw new Error('ORIGEM precisa ser https (ou http://localhost para testar).');
@@ -49,14 +62,16 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const projecao = criarProjecao({ casa: () => casa, cameras, pessoaDe: contas.pessoa, porta: Number(env.PORTA_TV || 8788), registro, ...opcTv });
   const ia = criarIA({ db, env, url: urlIA, urlGemini, ...(agoraIA ? { agora: agoraIA } : {}), registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
-  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), lembradas = criarLembradas({ db, cofre, registro }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), saber = criarSaber({ db, cofre, registro }), cerebro = criarCerebro({ env, registro });
-  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
+  const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), sentido = criarSentido({ env, registro }), lembradas = criarLembradas({ db, cofre, registro, sentido }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), saber = criarSaber({ db, cofre, registro }), cerebro = criarCerebro({ env, registro });
+  const aovivo = criarAoVivo(), guardados = criarGuardados({ db, cofre, registro }), documentos = criarDocumentos({ guardados, sentido, cerebro, registro }), lembretes = criarLembretes({ guardados, avisar: aovivo.avisar, env, registro, ...opcLembretes }), afazeres = criarAfazeres({ db, guardados, lembretes, sentido, documentos, casa, clima, ouvindo: aovivo.alguem });
+  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, afazeres, sentido, testarRede, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
-  const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
+  const vozLocal = criarVozLocal({ env, registro, ...opcVozLocal });
+  const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro, local: vozLocal }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
   // O que a central acabou de responder a cada acesso da escuta: só isso o app pode pedir em voz natural. Fica na memória, por 3 minutos.
   const falas = new Map(), FALA_VALE = 180000, falavel = (t) => t.replace(/°C?/g, ' graus').replace(/kWh/g, 'quilowatt-hora');
   function guardarFala(token, pessoa, texto) {
-    for (const [k, x] of falas) if (Date.now() - x.em > FALA_VALE || falas.size > 100) falas.delete(k); const partes = emPedacos(falavel(texto).slice(0, 1500), 220), i = id(); falas.set(i, { acesso: hash(token), pessoa: pessoa.id, partes, em: Date.now() });
+    for (const [k, x] of falas) if (Date.now() - x.em > FALA_VALE || falas.size > 100) falas.delete(k); const partes = emPedacos(falavel(texto).slice(0, 1500), voz.temLocal() ? 110 : 220), i = id(); falas.set(i, { acesso: hash(token), pessoa: pessoa.id, partes, em: Date.now() });
     voz.falar(partes[0], null, pessoa).catch(() => {}); return { fala: i, partes }; // já vai fazendo a primeira parte, enquanto a resposta viaja
   }
   const esperas = new Map(); // sessão -> a pergunta que ainda espera a IA
@@ -78,7 +93,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/entrar/desafio': [false, () => contas.desafioEntrada()],
     'POST /api/entrar': [false, ({ c, res, s }) => { const r = contas.entrar({ resposta: c.resposta, aparelho: c.aparelho, sessao: s }); if (r.token) res.setHeader('set-cookie', cookie(r.token, r.vence)); casa.auditar({ pessoa: r.pessoa, origem: 'tela', oque: s ? 'confirmou com passkey' : 'entrou', resultado: 'feito' }); return { ok: true }; }],
     'POST /api/sair': [true, ({ s, res }) => { contas.sair(s); res.setHeader('set-cookie', cookie('', 0)); return { ok: true }; }],
-    'GET /api/inicio': [true, ({ s }) => (usaVoz(s.pessoa) && voz.aquecer(), { eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: usaVoz(s.pessoa), ...(usaVoz(s.pessoa) && voz.caiu() ? { vozCaiu: voz.caiu() } : {}), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
+    'GET /api/inicio': [true, ({ s }) => (usaVoz(s.pessoa) && voz.aquecer(), { eu: euDe(s), nome: assistente.nome(), aparelhos: casa.listar(s.pessoa), transcricao: !!env.OPENAI_API_KEY && pode(s.pessoa, 'voz_paga'), vozNatural: usaVoz(s.pessoa), vozLocal: voz.temLocal(), escutaApp: aovivo.appVivo(s.pessoa.id), ...(usaVoz(s.pessoa) && voz.caiu() ? { vozCaiu: voz.caiu() } : {}), ia: !!env.ANTHROPIC_API_KEY, demo, quem: quem.meu(s.pessoa), ...(pode(s.pessoa, 'habitos') ? { habitos: (({ avisos, sugestoes, dicas }) => ({ avisos, sugestoes, dicas }))(habitos.ver(s.pessoa)) } : {}) })],
     'POST /api/comando': [true, ({ s, c }) => casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId: c.aparelhoId, acao: c.acao, valor: c.valor }] })],
     'POST /api/confirmar': [true, ({ s, c }) => casa.confirmar({ sessao: s, pendenciaId: c.id })],
     'POST /api/conversa': [true, async ({ s, c, res }) => {
@@ -95,6 +110,11 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/aprendi/ligar': [true, ({ s, c }) => { lembradas.ligar(s.pessoa.id, c.ligado === true); return { ok: true }; }],
     'POST /api/conversa/parar': [true, ({ s }) => { esperas.get(s.hash)?.abort(); return { ok: true }; }],
     'POST /api/voz/escolha': [true, async ({ s, c }) => { exige(s, 'voz_paga'); await voz.escolher(s.pessoa.id, c); return { ok: true }; }],
+    'GET /api/memoria': [true, ({ s }) => ({ janela: db.ajuste(`janela:${s.pessoa.id}`) || PADRAO_JANELA, janelas: Object.entries(JANELAS).map(([id, x]) => ({ id, nome: x.nome, diz: x.diz })), falas: conversas.todas(s.pessoa.id).length, claude: !!env.ANTHROPIC_API_KEY && pode(s.pessoa, 'usar_ia') !== false, documentos: documentos.listar(s.pessoa.id), notas: db.ajuste(`notas:${s.pessoa.id}`, []), sentido: sentido.ligado(), lembretes: lembretes.ativos(s.pessoa.id).map((x) => ({ id: x.id, tipo: x.tipo, nome: x.nome, em: x.em, repete: x.repete, saida: !!x.saida, pausado: x.pausado || null })) })],
+    'POST /api/memoria/janela': [true, ({ s, c }) => { if (!Object.hasOwn(JANELAS, String(c.janela))) throw erro(400, 'Escolha um tamanho.'); db.ajustar(`janela:${s.pessoa.id}`, c.janela); return { ok: true }; }],
+    'POST /api/memoria/apagar': [true, ({ s, c }) => { const p = s.pessoa.id; if (c.documento && !documentos.tirar(p, c.documento)) throw erro(404, 'Isso já foi apagado.'); if (c.lembrete && !lembretes.tirar(p, c.lembrete)) throw erro(404, 'Isso já foi apagado.'); if (typeof c.nota === 'string') db.ajustar(`notas:${p}`, db.ajuste(`notas:${p}`, []).filter((x) => x !== c.nota)); return { ok: true }; }],
+    'POST /api/memoria/texto': [true, async ({ s, c }) => { limite(`importar:${s.pessoa.id}`, 20, 600000); const t = String(c.texto || ''); if (t.trim().length < 20) throw erro(400, 'Cole um texto maior.'); return documentos.importar(s.pessoa.id, { nome: c.nome || 'Texto colado', texto: t }); }],
+    'POST /api/memoria/arquivo': [true, async ({ s, u, bruto }) => { limite(`importar:${s.pessoa.id}`, 20, 600000); return documentos.importar(s.pessoa.id, { nome: u.searchParams.get('nome'), dados: bruto }); }],
     'POST /api/quem/comecar': [true, ({ s }) => { exige(s, 'cadastrar_voz'); return { ok: true }; }], // pede a digital antes de gravar, não depois
     'POST /api/quem/cadastrar': [true, ({ s, c }) => { exige(s, 'cadastrar_voz'); quem.cadastrar(s.pessoa, c); reg(s, 'cadastrou a própria voz'); return quem.meu(s.pessoa); }],
     'POST /api/quem/apagar': [true, ({ s }) => { if (quem.apagar(s.pessoa.id)) reg(s, 'apagou a própria voz'); return { ok: true }; }],
@@ -105,6 +125,9 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/cena/fechar': [true, async ({ s }) => { for (const aparelhoId of projecao.cena.fechar(s.hash, s.pessoa)) await casa.pedir({ pessoa: s.pessoa, sessao: s, origem: 'botao', itens: [{ aparelhoId, acao: 'tirar_da_tela' }] }); return { ok: true }; }],
     'POST /api/voz': [true, async ({ s, bruto, tipo }) => { exige(s, 'voz_paga'); return { frase: await assistente.transcrever(bruto, tipo, s.pessoa) }; }],
     'GET /api/vozes': [true, async ({ s }) => { exige(s, 'voz_paga'); return { vozes: await voz.listar() }; }],
+    'POST /api/voz/testar': [true, ({ s }) => { exige(s, 'voz_paga'); limite(`testar:${s.pessoa.id}`, 6, 60000); return voz.testar(s.pessoa); }],
+    'POST /api/aovivo': [true, ({ s, c, res }) => { const corte = new AbortController(); res.on('close', () => corte.abort()); return aovivo.tela(s.pessoa.id, s.hash, { desde: Number(c.desde) || 0, fundo: c.fundo === true, sinal: corte.signal }); }],
+    'POST /api/aovivo/estado': [true, ({ s, c }) => { if (c.id) return { ok: aovivo.contou(s.pessoa.id, c.id, c.oque === 'pronto' ? 'pronto' : 'recebi') }; aovivo.estado(s.pessoa.id, s.hash, { saiu: c.saiu === true, microfone: typeof c.microfone === 'boolean' ? c.microfone : null }); return { ok: true }; }],
     'POST /api/falar': [true, ({ s, c }) => { exige(s, 'voz_paga'); return voz.falar(c.texto, c.voz, s.pessoa); }],
     'GET /api/energia': [true, ({ s, u }) => { exige(s, 'ver_energia'); const p = u.searchParams.get('periodo'); return casa.energia(['hoje', 'semana', 'mes'].includes(p) ? p : 'mes'); }],
     'GET /api/rotinas': [true, ({ s }) => { exige(s, 'rotinas'); return casa.rotinas(); }],
@@ -123,7 +146,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/pessoas/cancelar': [true, ({ s }) => { exige(s, 'convidar'); contas.cancelarConvites(); reg(s, 'cancelou convites abertos'); return { ok: true }; }],
     'GET /api/agenda': [true, ({ s }) => { exige(s, 'rotinas'); return casa.agenda().filter((a) => s.pessoa.papel === 'dono' || a.pessoa === s.pessoa.id).map(({ id, em, acoes }) => ({ id, em, acoes })); }],
     'POST /api/agenda/apagar': [true, ({ s, c }) => { exige(s, 'rotinas'); const a = casa.agenda().find((x) => x.id === c.id); if (!a || (s.pessoa.papel !== 'dono' && a.pessoa !== s.pessoa.id)) throw erro(404, 'Agendamento não encontrado.'); db.rodar('DELETE FROM agenda WHERE id=?', a.id); reg(s, 'cancelou agendamento'); return { ok: true }; }],
-    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'aprender_respostas', 'voz']) db.ajustar(`${k}:${c.id}`, null); lembradas.esquecer(c.id); estudo.esquecer(c.id); return { ok: true }; }],
+    'POST /api/pessoas/remover': [true, ({ s, c }) => { exige(s, 'convidar'); reg(s, `removeu ${contas.remover(c.id).nome}`); for (const k of ['notas', 'apelidos', 'frases', 'aprender_respostas', 'voz', 'janela', 'limite_gasto']) db.ajustar(`${k}:${c.id}`, null); lembradas.esquecer(c.id); estudo.esquecer(c.id); afazeres.esquecer(c.id); return { ok: true }; }],
     'POST /api/atalhos': [true, ({ s, c }) => { exige(s, 'atalhos'); const a = contas.criarAtalho(s.pessoa.id, c.nome || 'Siri'); reg(s, 'criou atalho da Siri'); return { ...a, url: `${origem}/api/atalho` }; }],
     'POST /api/atalhos/apagar': [true, ({ s }) => { exige(s, 'atalhos'); db.transacao(() => { db.rodar("DELETE FROM atalhos WHERE pessoa=? AND tipo='siri'", s.pessoa.id); db.rodar('DELETE FROM conversas WHERE sessao=?', `atalho:${s.pessoa.id}`); }); reg(s, 'apagou atalhos da Siri'); return { ok: true }; }],
     'GET /api/escuta': [true, ({ s }) => { if (!pode(s.pessoa, 'atalhos')) exige(s, 'atalhos'); return contas.escutas(s.pessoa.id); }],
@@ -172,14 +195,17 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     }
     // Escuta em segundo plano, no app Android: acesso próprio, criado com a digital no navegador. Só conversa, e ação sensível continua na tela.
     if (u.pathname === '/api/escuta/trocar' && req.method === 'POST') { limite('trocar', 30, 60000); const r = contas.trocarEscuta(await lerJson(req, 1000)); casa.auditar({ pessoa: r.pessoa, origem: SEGUNDO_PLANO, oque: 'ligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { token: r.token, nome: assistente.nome() }); }
-    if (/^\/api\/escuta\/(pedir|sair|falar)$/.test(u.pathname) && req.method === 'POST') {
+    if (/^\/api\/escuta\/(pedir|sair|falar|avisos)$/.test(u.pathname) && req.method === 'POST') {
       const t = (req.headers.authorization || '').replace(/^Bearer /, ''), p = contas.porAtalho(t, 'escuta'); if (!p) throw erro(401, 'Esse acesso foi apagado. Autorize de novo pelo app.'); limite(`escuta${u.pathname.endsWith('falar') ? '-fala' : ''}:${p.id}`, u.pathname.endsWith('falar') ? 90 : 30, 60000);
       if (u.pathname.endsWith('falar')) {
         if (!usaVoz(p)) throw erro(403, 'Seu acesso não permite isso.'); const { fala: qual, parte } = await lerJson(req, 1000), f = falas.get(String(qual || '')), n = Number(parte) || 0; if (!f || f.acesso !== hash(t) || f.pessoa !== p.id || Date.now() - f.em > FALA_VALE || !Number.isInteger(n) || !f.partes[n]) throw erro(404, 'Essa fala não está mais aqui.');
-        const som = Buffer.from((await voz.falar(f.partes[n], null, p)).audio, 'base64'); if (f.partes[n + 1]) voz.falar(f.partes[n + 1], null, p).catch(() => {}); res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': som.length }); return res.end(som);
+        const feito = await voz.falar(f.partes[n], null, p), som = Buffer.from(feito.audio, 'base64'); if (f.partes[n + 1]) voz.falar(f.partes[n + 1], null, p).catch(() => {}); res.writeHead(200, { 'content-type': feito.jeito === 'local' ? 'audio/wav' : 'audio/mpeg', 'content-length': som.length }); return res.end(som);
       }
       if (u.pathname.endsWith('sair')) { contas.apagarEscuta(p.id, { token: t }); casa.auditar({ pessoa: p, origem: SEGUNDO_PLANO, oque: 'desligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { ok: true }); }
-      const c = await lerJson(req, 4000), r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: SEGUNDO_PLANO }); if (r.esqueceu) quem.apagar(p.id);
+      const c = await lerJson(req, 4000);
+      if (u.pathname.endsWith('avisos')) { const corte = new AbortController(); res.on('close', () => corte.abort()); const x = await aovivo.app(p.id, { desde: Number(c.desde) || 0, micAntes: c.microfone === true, sinal: corte.signal }); return res.destroyed ? null : json(res, 200, { ...x, ...(x.avisos.length && c.voz === true && usaVoz(p) && voz.escolha(p.id).natural && voz.pronta() ? guardarFala(t, p, x.avisos.join(' ')) : {}) }); }
+      if (typeof c.frase === 'string' && await aovivo.ouviu(p.id, c.frase.slice(0, 400))) return json(res, 200, { texto: '', nome: assistente.nome(), tela: true }); // a tela aberta neste celular já respondeu, com o rosto e a voz dela
+      const r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: SEGUNDO_PLANO }); if (r.esqueceu) quem.apagar(p.id);
       const texto = semTela(r); return json(res, 200, { texto, nome: assistente.nome(), ...(c.voz === true && texto && usaVoz(p) && voz.escolha(p.id).natural && voz.pronta() ? guardarFala(t, p, texto) : {}) }); // o app antigo não pede voz e segue igual
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
@@ -194,7 +220,8 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     let c = {}, bruto, tipo = req.headers['content-type'] || '';
     if (req.method === 'POST') {
       if (u.pathname === '/api/voz') { if (!tipo.startsWith('audio/')) throw erro(415, 'Áudio não reconhecido.'); bruto = await lerCorpo(req, 3e6); }
-      else { if (!tipo.startsWith('application/json')) throw erro(415, 'Formato não aceito.'); c = await lerJson(req, 64000); }
+      else if (u.pathname === '/api/memoria/arquivo') { if (tipo !== 'application/octet-stream') throw erro(415, 'Formato não aceito.'); bruto = await lerCorpo(req, 25e6); }
+      else { if (!tipo.startsWith('application/json')) throw erro(415, 'Formato não aceito.'); c = await lerJson(req, u.pathname === '/api/memoria/texto' ? 2e6 : 64000); }
     }
     json(res, 200, await fn({ s, c, u, res, bruto, tipo }));
   }
@@ -234,15 +261,15 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     } finally { emManutencao = false; }
   }
   return {
-    registro, db, cofre, contas, casa, habitos, cameras, projecao, assistente, saber, estudo, cerebro, copias, manutencao, servidor, origem,
+    registro, db, cofre, contas, casa, habitos, cameras, projecao, assistente, saber, estudo, cerebro, guardados, lembretes, documentos, sentido, aovivo, copias, manutencao, servidor, origem,
     async subir(porta = Number(env.PORTA || 8787)) {
       await new Promise((ok, no) => { servidor.once('error', no); servidor.listen(porta, '127.0.0.1', ok); }); // só esta máquina; o Tailscale leva até o celular
       await tarefa('camera', () => cameras.reiniciar()); await tarefa('leitura', () => casa.lerTudo());
       // A primeira manutenção vem logo: no celular, o Android pode reiniciar a central antes de meia hora.
-      relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relogio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000), setTimeout(() => tarefa('semelhanca', async () => indice()), 5000)); // monta o índice com a casa parada, para a primeira frase difícil não esperar
+      relogios.push(setInterval(() => tarefa('leitura', () => casa.lerTudo()), 30000), setInterval(() => tarefa('relogio', () => casa.relogio(contas.pessoa)), 10000), setTimeout(manutencao, manutencaoEm), setInterval(manutencao, 1800000), setTimeout(() => tarefa('semelhanca', async () => { indice(); if (sentido.ligado()) sentido.aquecer(); }), 5000)); lembretes.armar(); // monta o índice com a casa parada, para a primeira frase difícil não esperar
       return servidor.address().port;
     },
-    async descer() { relogios.forEach(clearInterval); projecao.fecharTudo(); const cam = cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await cam; await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
+    async descer() { relogios.forEach(clearInterval); lembretes.parar(); aovivo.fechar(); vozLocal.fechar(); sentido.fechar(); projecao.fecharTudo(); const cam = cameras.pararTudo(); servidor.closeAllConnections?.(); await new Promise((r) => servidor.close(r)); await cam; await new Promise((r) => setTimeout(r, 300)); db.fechar(); },
     conviteDeDono(pessoaId = null) { return `${origem}/#convite=${contas.convidar({ papel: 'dono', pessoa: pessoaId })}`; },
   };
 }

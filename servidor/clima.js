@@ -29,11 +29,11 @@ export function criarClima({ db, urlLugar = 'https://geocoding-api.open-meteo.co
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   async function buscar(c) {
     const ate = AbortSignal.timeout(prazo * 1.5), t0 = Date.now(), p = await lugar(c, ate);
-    const d = await pegar(urlTempo, { latitude: p.lat, longitude: p.lon, current: 'temperature_2m,apparent_temperature,weather_code,precipitation', hourly: 'precipitation_probability', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum', timezone: 'auto', forecast_days: 8 }, ate);
+    const d = await pegar(urlTempo, { latitude: p.lat, longitude: p.lon, current: 'temperature_2m,apparent_temperature,weather_code,precipitation,relative_humidity_2m,wind_speed_10m', hourly: 'precipitation_probability', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max', timezone: 'auto', forecast_days: 8 }, ate);
     if (!Array.isArray(d.daily?.time) || !d.daily.time.length || !d.current) throw Object.assign(new Error('Previsão incompleta.'), { code: 'clima_incompleto' });
     const y = d.daily, h = new Map((d.hourly?.time || []).map((t, i) => [t, num(d.hourly.precipitation_probability?.[i])]));
     registro.ok('clima', Date.now() - t0);
-    return { nome: p.nome, uf: p.uf, fuso: num(d.utc_offset_seconds) ?? -10800, agora: { temperatura: num(d.current.temperature_2m), sensacao: num(d.current.apparent_temperature), codigo: num(d.current.weather_code), chuva: num(d.current.precipitation) }, dias: y.time.map((dia, i) => ({ dia: String(dia), codigo: num(y.weather_code?.[i]), max: num(y.temperature_2m_max?.[i]), min: num(y.temperature_2m_min?.[i]), chance: num(y.precipitation_probability_max?.[i]), mm: num(y.precipitation_sum?.[i]) })), h };
+    return { nome: p.nome, uf: p.uf, fuso: num(d.utc_offset_seconds) ?? -10800, agora: { temperatura: num(d.current.temperature_2m), sensacao: num(d.current.apparent_temperature), codigo: num(d.current.weather_code), chuva: num(d.current.precipitation), umidade: num(d.current.relative_humidity_2m), vento: num(d.current.wind_speed_10m) }, dias: y.time.map((dia, i) => ({ dia: String(dia), codigo: num(y.weather_code?.[i]), max: num(y.temperature_2m_max?.[i]), min: num(y.temperature_2m_min?.[i]), chance: num(y.precipitation_probability_max?.[i]), mm: num(y.precipitation_sum?.[i]), nasce: /T(\d\d:\d\d)/.exec(y.sunrise?.[i])?.[1] || null, poe: /T(\d\d:\d\d)/.exec(y.sunset?.[i])?.[1] || null, uv: num(y.uv_index_max?.[i]) })), h };
   }
   /** Passa para o formato de comum/clima.js, com a hora de lá. */
   function vestir({ d, em }, agora, velha) {

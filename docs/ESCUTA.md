@@ -90,3 +90,11 @@ O app nunca vê a sua digital nem a sua sessão. Ele inventa um segredo, mostra 
 - O áudio toca da memória, sem virar arquivo no app, e o microfone fica fechado enquanto toca.
 - Demorou mais de 2,5 segundos, falhou ou a cota acabou: a voz do celular fala o que falta. O motivo aparece em Ajustes > Voz.
 - A central guarda em disco, cifrado e no máximo 5 MB, o áudio de frases prontas ("TV da sala: ligado."), para não gastar cota de novo. Frase com nome de pessoa ou resposta da IA nunca fica.
+
+## App aberto e escuta ligada ao mesmo tempo
+
+Responde um só. Se a central está aberta na tela deste celular, a escuta de fora passa a frase para ela e fica quieta. Se a tela congelou ou fechou, em até 1,5 segundo a escuta de fora responde sozinha.
+
+## Se só sai a voz do Google
+
+Em Ajustes, Voz, toque em **Testar a ElevenLabs**: ela diz o motivo. O mais comum na conta grátis é a voz ser da biblioteca, que a API recusa nesse plano. Crie uma voz em Voice Design no site deles e salve em My Voices. Para não depender deles, `bash termux/extras.sh` instala uma voz feita no próprio celular; ela entra quando a ElevenLabs falha.

@@ -38,7 +38,7 @@ import java.util.concurrent.Executors;
  */
 public class Escuta extends Service implements RecognitionListener, TextToSpeech.OnInitListener {
   static final String PARAR = "parar";
-  private static final int AVISO = 1, FIM = 2, PRAZO_VOZ = 2500;
+  private static final int AVISO = 1, FIM = 2, PRAZO_VOZ = 9000; // a voz feita no próprio celular pode levar alguns segundos
   /** Está escutando agora? A tela do app pergunta aqui. */
   static volatile boolean viva;
   static volatile String situacao = "";
@@ -60,6 +60,9 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
   private String fala;
   private String[] partes = new String[0];
   private long comecou;
+  private boolean emprestado; // a tela da central está usando o microfone
+  private final java.util.ArrayDeque<JSONObject> paraDizer = new java.util.ArrayDeque<>();
+  private final ExecutorService linha = Executors.newSingleThreadExecutor();
 
   @Override public IBinder onBind(Intent i) { return null; }
 
@@ -83,6 +86,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     acordado = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:escuta");
     acordado.acquire();
     agendar(0);
+    linha.execute(this::linhaDireta);
     return START_NOT_STICKY; // se o Android derrubar, não dá para voltar sozinha: ele só abre o microfone com o app na tela
   }
 
@@ -107,6 +111,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     if (sinal != null) sinal.release();
     rede.shutdownNow();
     redeVoz.shutdownNow();
+    linha.shutdownNow();
     if (acordado != null && acordado.isHeld()) acordado.release();
     acesso = null;
     super.onDestroy();
@@ -143,7 +148,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
 
   private void comecar() {
     relogio.removeCallbacks(comecar);
-    if (!viva || ouvindo || ocupada) return;
+    if (!viva || ouvindo || ocupada || emprestado) return;
     if (som.getMode() != AudioManager.MODE_NORMAL) { dizer("Esperando a ligação acabar"); agendar(5000); return; }
     if (ouvido == null) {
       noAparelho = Novo.temNoAparelho(this) && !prefs.getBoolean("semPortugues", false);
@@ -218,6 +223,53 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     return l == null || l.isEmpty() || l.get(0) == null ? "" : l.get(0);
   }
 
+  // ---------------------------------------------------------------- linha direta com a central
+  /** Fica esperando a central: timer que acabou para dizer, e se a tela aberta precisa do microfone. Roda à parte. */
+  private void linhaDireta() {
+    long desde = 0;
+    boolean mic = false;
+    int erros = 0;
+    while (viva && !Thread.currentThread().isInterrupted()) {
+      String chave = acesso;
+      if (chave == null) return;
+      try {
+        final JSONObject r = Central.pedir(endereco, "/api/escuta/avisos", new JSONObject().put("desde", desde).put("microfone", mic).put("voz", true), chave, 40000);
+        if (!r.has("n")) throw new java.io.IOException("Central antiga.");
+        desde = r.optLong("n");
+        mic = r.optBoolean("microfone");
+        erros = 0;
+        final boolean usa = mic;
+        relogio.post(() -> chegou(r, usa));
+      } catch (Exception e) { // central antiga, desligada ou sem acesso: quem cuida do acesso é o pedido de voz
+        if (mic) { mic = false; relogio.post(() -> emprestar(false)); }
+        try { Thread.sleep(Math.min(60000L, 2000L << Math.min(erros++, 5))); } catch (InterruptedException x) { return; }
+      }
+    }
+  }
+
+  void chegou(JSONObject r, boolean usa) {
+    if (!viva) return;
+    emprestar(usa);
+    JSONArray l = r.optJSONArray("avisos");
+    if (l != null && l.length() > 0 && paraDizer.size() < 5) paraDizer.add(r);
+    proximoAviso();
+  }
+
+  private void emprestar(boolean usa) {
+    if (!viva || usa == emprestado) return;
+    emprestado = usa;
+    if (usa) { relogio.removeCallbacks(comecar); soltar(); dizer("O microfone está com a tela da central"); } else if (!ocupada) agendar(300);
+  }
+
+  private void proximoAviso() {
+    if (ocupada || paraDizer.isEmpty()) return;
+    JSONObject r = paraDizer.poll();
+    ocupada = true; // fala com o microfone fechado
+    soltar();
+    apitar(ToneGenerator.TONE_PROP_BEEP2, 300);
+    responder(juntar(lista(r.optJSONArray("avisos"))), null, false, r.optString("fala"), lista(r.optJSONArray("partes")));
+  }
+
   // ---------------------------------------------------------------- pedir e responder
   private void pedir(final String frase) {
     ocupada = true; // até terminar de responder, o microfone fica fechado: ela não se escuta
@@ -242,6 +294,8 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
       relogio.post(() -> responder(texto, novo, fora, qual, pedacos));
     });
   }
+
+  private static String juntar(String[] l) { StringBuilder s = new StringBuilder(); for (String x : l) s.append(x).append(' '); return s.toString().trim(); }
 
   private static String[] lista(JSONArray a) {
     String[] l = new String[a == null ? 0 : Math.min(a.length(), 20)];
@@ -315,6 +369,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     if (prefs.getBoolean("continuar", true)) conversa.abrir(agora() + 700); // a contagem começa com o microfone, não com a voz dela
     marcarSilencio();
     agendar(500);
+    relogio.postDelayed(this::proximoAviso, 400);
   }
 
   @Override public void onInit(int st) {

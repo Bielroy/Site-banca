@@ -29,7 +29,7 @@ test('voz paga: "Só ver" não usa, e ninguém gasta a parte do dono', async (t)
   assert.equal(await fala(cri, 'a'), 200); assert.equal(await fala(cri, 'b'), 429); for (const l of 'cdef') await fala(await m.gente('morador'), l); assert.equal(await fala(m.dono, 'g'), 200, 'sobrou para o dono'); assert.equal(await fala(m.dono, 'h'), 429);
 });
 test('histórico enviado tem teto, em pares inteiros, e falha não entra', async (t) => {
-  let fora = false; const f = await ia(t, () => (fora ? null : texto('resposta '.repeat(60)))), m = await montar(f.opc()); t.after(m.fim); const { dono } = m; for (let i = 0; i < 15; i++) await diz(dono, `inventa o apelido ${i} engraçado`);
+  let fora = false; const f = await ia(t, () => (fora ? null : texto('resposta '.repeat(60)))), m = await montar(f.opc()); t.after(m.fim); const { dono } = m; m.c.db.ajustar(`janela:${m.c.contas.listar()[0].id}`, 'curta'); for (let i = 0; i < 15; i++) await diz(dono, `inventa o apelido ${i} engraçado`);
   const msgs = f.pedidos.at(-1).c.messages; assert.equal(msgs.length % 2, 1); assert.equal(msgs[0].role, 'user'); assert.equal(msgs.at(-3).content, 'inventa o apelido 13 engraçado'); const letras = msgs.slice(0, -1).reduce((s, x) => s + x.content.length, 0); assert.ok(letras <= 6000 && letras > 4500, String(letras));
   fora = true; assert.match((await diz(dono, 'inventa o que falhou engraçado')).texto, /IA/); fora = false; await diz(dono, 'inventa mais um engraçado'); assert.ok(!JSON.stringify(f.pedidos.at(-1).c).includes('falhou'));
 });

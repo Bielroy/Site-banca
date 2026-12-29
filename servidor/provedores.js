@@ -2,6 +2,7 @@
 //   ligado() -> dá para usar?       pedir({ modelo, corpo, prazo }) -> resposta no formato da Anthropic { content, stop_reason, usage }, ou erro com "code".
 // O resto da central (cota, teto, agentes) não muda. "corpo" chega com system, messages, tools e max_tokens.
 // Erro com "recusada" quer dizer que a empresa respondeu e não gerou nada. A chave vai só no cabeçalho, e nenhum pedido segue redirecionamento, para ela não ir parar em outro endereço.
+import { buscar } from './util.js';
 /** O motivo da recusa, só o código. O Google responde de dois jeitos: {error:{code}} e, por exemplo com chave inválida, uma LISTA [{error:{status,details:[{reason}]}}]. A mensagem nunca sai daqui: ela pode repetir a frase da pessoa. */
 export function motivoCru(d) {
   const e = (Array.isArray(d) ? d.find((x) => x?.error) : d)?.error; if (!e || typeof e !== 'object') return null;
@@ -22,7 +23,7 @@ export const criarProvedores = ({ env = process.env, url = 'https://api.anthropi
   gemini: {
     ligado: () => !!env.GEMINI_API_KEY?.trim() && /^sim$/i.test(env.GEMINI_LIGADO?.trim() || ''),
     async pedir({ modelo, corpo, prazo, sinal }) {
-      const r = await fetch(urlGemini, { method: 'POST', redirect: 'error', headers: { 'x-goog-api-key': env.GEMINI_API_KEY.trim(), 'content-type': 'application/json' }, body: JSON.stringify(paraGemini(modelo, corpo)), signal: prazoOu(prazo, sinal) });
+      const r = await buscar(urlGemini, { method: 'POST', redirect: 'error', headers: { 'x-goog-api-key': env.GEMINI_API_KEY.trim(), 'content-type': 'application/json' }, body: JSON.stringify(paraGemini(modelo, corpo)), signal: prazoOu(prazo, sinal) });
       const d = await r.json().catch((e) => { if (['TimeoutError', 'AbortError'].includes(e?.name)) throw e; return null; }); if (!r.ok) throw falhou(r, motivoCru(d)); return doGemini(d);
     },
   },

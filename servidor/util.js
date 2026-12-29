@@ -26,3 +26,7 @@ export function limitador() {
     if (++r.n > max) throw erro(429, 'Muitas tentativas seguidas. Espere um pouco.');
   };
 }
+/** Um fetch que insiste UMA vez quando a conexão nem abriu: no celular, a rede acorda atrasada e a primeira tentativa às vezes cai na hora. */
+export async function buscar(url, opc = {}) {
+  const t0 = Date.now(); try { return await fetch(url, opc); } catch (e) { if (e?.name !== 'TypeError' || opc.signal?.aborted || Date.now() - t0 > 2500 || /redirect/i.test(String(e.cause?.message || ''))) throw e; await new Promise((r) => { setTimeout(r, 250); }); return fetch(url, opc); }
+}

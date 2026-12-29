@@ -28,7 +28,7 @@ test('IA: cena, frase aprendida, correção e anotações', async (t) => {
   const leitura = await m.gente('leitura'); await diz('bota o telão pra rodar', leitura); assert.ok(vezes > 3, 'o jeito de falar é de cada pessoa'); assert.ok(!m.c.db.ajuste(`apelidos:${m.c.contas.listar().find((p) => p.papel === 'leitura').id}`, {})['bota o telao pra rodar'], 'pedido negado não vira apelido');
   await diz('acorda o telão da galera'); await diz('não'); const n = vezes; await diz('acorda o telão da galera'); assert.ok(vezes > n, 'corrigido, esquece');
   assert.match((await diz('Lembra que meu volume de filme é 18')).texto, /Anotado/); assert.match((await diz('o que você lembra de mim?')).texto, /volume de filme é 18/); await diz('receita de pudim'); assert.match(vistos.at(-1).system, /volume de filme/);
-  assert.match((await diz('lembra que minha senha é 123')).texto, /não guardo/); await diz('esquece tudo'); assert.match((await diz('o que você lembra de mim?')).texto, /ainda não/);
+  assert.match((await diz('lembra que minha senha é 123')).texto, /não guardo/); await diz('esquece tudo'); await diz('sim'); assert.match((await diz('o que você lembra de mim?')).texto, /ainda não/);
 });
 test('o que se fala vira objeto, menos em assunto triste ou de susto', () => {
   for (const [f, x] of [['quem ganhou o futebol ontem?', 'bola'], ['me fala da Lua', 'lua'], ['receita de bolo de cenoura', 'bolo'], ['toca uma música', 'nota'], ['Obrigada!', 'coracao'], ['curiosidade sobre gatos', 'gato'], ['wi-fi caiu', 'roteador'], ['vou viajar de avião', 'aviao']]) assert.equal(formaDaFala(f), x, f);

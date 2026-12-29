@@ -102,3 +102,4 @@ body.emcena #jarvis{grid-template-rows:minmax(0,1fr) auto;place-items:stretch}bo
 .mostra{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}.mostra button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:4px 2px 8px;border:1px solid var(--linha);border-radius:14px;background:transparent;color:var(--tinta);font:inherit;font-size:12px;line-height:1.15;cursor:pointer}.mostra button[aria-pressed=true]{border-color:var(--luz);box-shadow:inset 0 0 0 1px var(--luz)}.mostra canvas{width:72px;height:72px}
 .lefrase{font-size:22px;line-height:1.3;font-weight:650;margin:14px 0 18px;text-wrap:balance}#lequem .medida i{transition:width .1s linear}
 label>textarea{padding:12px 14px;resize:vertical}
+.escondido{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}label.bt{display:flex;align-items:center;justify-content:center}

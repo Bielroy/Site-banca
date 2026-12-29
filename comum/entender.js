@@ -186,8 +186,8 @@ export function entender(frase, aparelhos, ctx = {}) {
 
   // "desliga tudo, menos o ar"
   if (/\b(tudo|todos|todas)\b/.test(t) && DESLIGAR.test(t)) {
-    const ex = (t.split(/\b(?:menos|exceto|so nao)\b/)[1] || '');
-    const fora = ex ? acharAparelhos(ex, aparelhos, {}).achados.map((a) => a.id) : [];
+    const ex = (t.split(/\b(?:menos|exceto|so nao|(?:e |mas )?deixa(?: so)?)\b/)[1] || '');
+    const achou = ex ? acharAparelhos(ex, aparelhos, {}) : null, fora = achou ? (achou.achados.length ? achou.achados : aparelhos.filter((a) => a.comodo && tem(ex, limpar(a.comodo)))).map((a) => a.id) : []; // "menos o quarto": tudo o que fica no quarto
     if (ex && !fora.length) return pergunta('Não entendi o que é para deixar ligado. Pode repetir?');
     const alvo = /\b(todos|todas)\b/.test(t) && !/\btudo\b/.test(t) ? acharAparelhos(t.split(/menos|exceto/)[0], aparelhos, {}).tipo : null;
     const itens = aparelhos.filter((a) => ['tv', 'ar', 'luz', 'tomada', 'som'].includes(a.tipo) && (!alvo || a.tipo === alvo) && !fora.includes(a.id)).map((a) => ({ aparelhoId: a.id, acao: 'desligar' }));
@@ -196,8 +196,8 @@ export function entender(frase, aparelhos, ctx = {}) {
 
   // Dois pedidos na mesma frase: a IA separa melhor
   if ((t.match(new RegExp(VERBO.source, 'g')) || []).length > 1) {
-    const partes = t.split(/\s*(?:,| e (?=\w*(?:lig|apag|acend|bot|coloc|aument|abaix|abr|toc)))\s*/).filter(Boolean).map((p) => entender(p, aparelhos, { ...ctx, pendente: null }));
-    if (partes.length > 1 && partes.every((p) => p.tipo === 'comando')) return { tipo: 'comando', itens: partes.flatMap((p) => p.itens) };
+    const partes = t.split(/\s*(?:,| e (?=\w*(?:lig|apag|acend|bot|coloc|aument|abaix|abr|toc)))\s*/).filter(Boolean), feitas = partes.length > 1 ? partes.map((p) => entender(p, aparelhos, { ...ctx, pendente: null })) : []; // uma parte só seria a mesma frase de novo, sem fim
+    if (feitas.length > 1 && feitas.every((p) => p.tipo === 'comando')) return { tipo: 'comando', itens: feitas.flatMap((p) => p.itens) };
     return { tipo: 'nao_entendi' };
   }
 

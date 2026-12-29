@@ -22,7 +22,7 @@ export function recortar(turnos, letras = LETRAS_HISTORICO) {
 
 const PAPEL_GEMINI = ['dono', 'morador']; // nunca criança, visitante ou só ver
 // Conferido em 28/12/2026 em ai.google.dev (pricing, thinking, choosing-a-model): os dois têm entrada e saída grátis e aceitam "minimal". O Flash-Lite é o mais rápido; o Helium pensa melhor.
-const RAPIDO = 'gemini-3.5-flash-lite', FORTE = 'gemini-helium', PRAZO_SIMPLES = 6000, PRAZO_DIFICIL = 12000;
+const RAPIDO = 'gemini-3.5-flash-lite', FORTE = 'gemini-helium', PRAZO_SIMPLES = 7000, PRAZO_DIFICIL = 16000;
 /** Por que a chamada falhou, numa palavra que a central sabe explicar. */
 export function motivoDe(e) {
   const t = e?.tipo || '', h = e?.http; if (e?.name === 'AbortError' || e?.code === 'cancelado') return 'cancelado'; if (e?.name === 'TimeoutError') return 'demorou';
@@ -98,9 +98,9 @@ export function criarIA({ db, env = process.env, url, urlGemini, agora = () => n
 Seu papel: ${ag.id === 'casa' ? 'responder perguntas gerais' : ag.faz}. Jeito: ${ag.jeito}.
 Você não mexe em nada e não pesquisa na internet: nunca diga que fez algo. Se a resposta depender de um fato recente, diga que pode estar desatualizada. Não peça dados pessoais. Não dê conselho médico.${ferramentas.length ? '\nPara receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se envolver eletricidade, gás ou altura, o primeiro passo é o cuidado; se for perigoso para quem não é do ramo, diga para chamar um profissional.' : ''}`;
     const messages = [...antes.flatMap((t) => [{ role: 'user', content: t.eu }, { role: 'assistant', content: t.ela }]), { role: 'user', content: frase }, ...volta], dificil = complexa(frase), l = fila(dificil); let ultima = null;
-    for (const [i, modelo] of l.slice(0, 2).entries()) try { // o segundo só entra se o primeiro RECUSOU na hora (404, 429, 5xx). Demora ou queda de rede não vira espera dobrada
+    for (const [i, modelo] of l.slice(0, 2).entries()) try { // o segundo só entra se o primeiro RECUSOU na hora (404, 429, 5xx). Numa pergunta curta, também se demorou
       const pensar = [RAPIDO, FORTE].includes(modelo) && !dificil ? 'minimal' : 'low', d = await sair({ provedor: 'gemini', modelo, rotulo: `gemini:${modelo}`, pessoa, agente: ag.id === 'casa' ? 'jarvis' : `jarvis:${ag.id}`, prazo: dificil ? PRAZO_DIFICIL : PRAZO_SIMPLES, sinal, corpo: { max_tokens: dificil ? 3500 : 1500, pensar, system, messages, ...(ferramentas.length ? { tools: ferramentas } : {}) } }); modelos.delete(modelo); return d;
-    } catch (e) { ultima = e; descansar(modelo, e); if (i || !['modelo', 'pausa', 'fora'].includes(motivoDe(e))) throw e; }
+    } catch (e) { ultima = e; descansar(modelo, e); if (i || !['modelo', 'pausa', 'fora', ...(dificil ? [] : ['demorou'])].includes(motivoDe(e))) throw e; }
     throw ultima || Object.assign(new Error('Gemini em pausa.'), { code: 'gemini_pausa' });
   }
   return {

@@ -35,9 +35,9 @@ test('cada pessoa e cada sessão com a sua; nada legível no disco', async (t) =
   // Trocar o dono da linha no banco não abre a conversa de outra pessoa.
   c.db.rodar("UPDATE conversas SET pessoa=(SELECT id FROM pessoas WHERE papel='morador'), sessao='trocada' WHERE sessao='outro-celular'"); await c.assistente.conversar({ pessoa: c.contas.pessoa(c.db.um("SELECT id FROM pessoas WHERE papel='morador'").id), sessao: { hash: 'trocada' }, frase: 'conta algo novo aí' }); assert.equal(f.falas().length, 1);
 });
-test('vence sozinha em 4 h, e o uso renova', async (t) => {
-  const f = await ia(t), m = await montar(f.opc); t.after(m.fim); const { c, dono } = m; await dono.post('/api/conversa', { frase: 'inventa um apelido engraçado' }); const l = c.db.um('SELECT * FROM conversas'); assert.ok(Math.abs(l.vence - Date.now() - 4 * H) < 5000);
-  c.db.rodar('UPDATE conversas SET vence=?', Date.now() + 1000); await dono.post('/api/conversa', { frase: 'inventa mais um engraçado' }); assert.equal(f.falas().length, 3); assert.ok(c.db.um('SELECT vence FROM conversas').vence > Date.now() + 3 * H);
+test('vence sozinha no tempo da janela escolhida, e o uso renova', async (t) => {
+  const f = await ia(t), m = await montar(f.opc); t.after(m.fim); const { c, dono } = m; await dono.post('/api/conversa', { frase: 'inventa um apelido engraçado' }); const l = c.db.um('SELECT * FROM conversas'); assert.ok(Math.abs(l.vence - Date.now() - 24 * H) < 5000); c.db.ajustar(`janela:${l.pessoa}`, 'curta');
+  c.db.rodar('UPDATE conversas SET vence=?', Date.now() + 1000); await dono.post('/api/conversa', { frase: 'inventa mais um engraçado' }); assert.equal(f.falas().length, 3); assert.ok(c.db.um('SELECT vence FROM conversas').vence > Date.now() + 3 * H); assert.ok(c.db.um('SELECT vence FROM conversas').vence < Date.now() + 5 * H);
   c.db.rodar('UPDATE conversas SET vence=1'); await dono.post('/api/conversa', { frase: 'inventa mais outro engraçado' }); assert.equal(f.falas().length, 1); c.db.rodar('UPDATE conversas SET vence=1'); await c.manutencao(); assert.equal(total(c), 0);
 });
 test('muitas conversas: só sai a mais antiga da própria pessoa', async (t) => {
@@ -50,7 +50,7 @@ test('"esquece tudo" apaga as conversas da pessoa em todos os aparelhos, até a 
   let solta; const f = await ia(t, async (n) => { if (n === 3) await new Promise((r) => { solta = r; }); return `ok ${n}`; }), m = await montar(f.opc); t.after(m.fim); const { c, dono } = m, mor = await m.gente('morador'), eu = c.contas.pessoa((await dono.get('/api/inicio')).d.eu.id);
   await dono.post('/api/conversa', { frase: `sabia do ${SEGREDO} aí` }); await mor.post('/api/conversa', { frase: 'inventa um apelido engraçado' });
   const lenta = c.assistente.conversar({ pessoa: eu, sessao: { hash: 'tablet' }, frase: 'conta uma coisa demorada aí' }); while (!solta) await new Promise((r) => setTimeout(r, 10));
-  const r = (await dono.post('/api/conversa', { frase: 'esquece tudo' })).d; assert.match(r.texto, /conversa/); assert.equal(r.esqueceu, true); solta(); await lenta; assert.deepEqual(c.db.todos('SELECT pessoa FROM conversas').map((x) => x.pessoa === eu.id), [false], 'só a do morador fica');
+  assert.match((await dono.post('/api/conversa', { frase: 'esquece tudo' })).d.texto, /Apago mesmo/); const r = (await dono.post('/api/conversa', { frase: 'sim' })).d; assert.match(r.texto, /conversa/); assert.equal(r.esqueceu, true); solta(); await lenta; assert.deepEqual(c.db.todos('SELECT pessoa FROM conversas').map((x) => x.pessoa === eu.id), [false], 'só a do morador fica');
   await dono.post('/api/conversa', { frase: 'do que a gente falava mesmo' }); assert.ok(!JSON.stringify(f.pedidos.at(-1)).includes('abacaxi')); assert.equal(f.falas().length, 1);
 });
 test('sair, ser removido, trocar de celular ou apagar o atalho apaga a conversa', async (t) => {
