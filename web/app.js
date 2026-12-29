@@ -222,17 +222,17 @@ function formConvite() {
 }
 
 /** Por que ela está com a voz do celular, se está. */
-const caida = () => { const x = vozCaiu || E.vozCaiu; return x ? `<p class="mini erro" role="status">${x.local || E.vozLocal ? 'Usando a voz feita neste aparelho' : 'Usando a voz do celular'} desde ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ${esc(x.porque)}</p>` : ''; };
+const caida = () => { const x = vozCaiu || E.vozCaiu; return x ? `<p class="mini erro" role="status">${x.local || E.vozLocal ? 'Usando a voz feita neste aparelho' : ajVoz().reserva === 'celular' ? 'Usando a voz do celular' : 'Sem voz natural, só texto'}, desde ${new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ${esc(x.porque)}</p>` : ''; };
 function ajustesDeVoz() {
   const v = ajVoz(), l = vozesDoAparelho(), faixa = (k, n, min, max) => `<label>${n}<input type="range" name="${k}" min="${min}" max="${max}" step="0.05" value="${v[k] || 1}"></label>`;
   return `<h2>Voz</h2><form id="fvoz" class="cartao" style="margin-top:0">`
-    + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural</label><label>Qual voz<select name="id"><option value="">Automática</option></select></label>${caida()}<button type="button" class="bt leve cheio" style="margin-top:10px" data-a="vozeleven">Testar a ElevenLabs</button><p class="mini" id="vozdisse" role="status"></p>${E.vozLocal ? '' : '<p class="fraca mini">Para uma voz natural sem internet e sem limite, rode no Termux: bash termux/extras.sh</p>'}` : '<p class="fraca mini">Para uma voz natural grátis, feita neste aparelho, rode no Termux: bash termux/extras.sh</p>')
+    + (E.vozNatural ? `<label class="marca" style="margin-top:0"><input type="checkbox" name="natural" ${v.natural !== false ? 'checked' : ''}>Voz natural</label><label>Qual voz<select name="id"><option value="">Automática</option></select></label><label>Se a voz natural falhar<select name="reserva"><option value="texto">Só mostrar o texto</option><option value="celular" ${v.reserva === 'celular' ? 'selected' : ''}>Falar com a voz do celular (Google)</option></select></label>${caida()}<button type="button" class="bt leve cheio" style="margin-top:10px" data-a="vozeleven">Testar a ElevenLabs</button><p class="mini" id="vozdisse" role="status"></p>${E.vozLocal ? '' : '<p class="fraca mini">Para uma voz natural sem internet e sem limite, rode no Termux: bash termux/extras.sh</p>'}` : '<p class="fraca mini">Para uma voz natural grátis, feita neste aparelho, rode no Termux: bash termux/extras.sh</p>')
     + `<label>Voz do celular<select name="voz"><option value="">A melhor disponível</option>${l.map((x) => `<option value="${esc(x.name)}" ${x.name === v.voz ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${faixa('ritmo', 'Velocidade', 0.8, 1.3)}${faixa('tom', 'Tom', 0.6, 1.4)}<label class="marca"><input type="checkbox" name="continuar" ${continua() ? 'checked' : ''}>Depois de um pedido, ouvir o próximo sem dizer o nome</label><label>Quanto silêncio encerra a conversa<select name="janela">${[...new Set([5, 8, 12, 20, janelaDe()])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === janelaDe() ? 'selected' : ''}>${n} segundos</option>`).join('')}</select></label><p class="fraca mini">Para encerrar na hora, diga "obrigado", "só isso" ou "pode parar". Com a TV ligada, o som dela pode virar pedido: use menos segundos.</p><button type="button" class="bt cheio" data-a="voztestar">Ouvir a voz</button></form>`;
 }
 function ligarAjustesDeVoz() {
   const f = $('#fvoz'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
-  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, janela: Number(f.elements.janela.value), ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value } : {}) }) || contarVoz());
+  f.addEventListener('change', () => porAjVoz({ voz: f.elements.voz.value, ritmo: Number(f.elements.ritmo.value), tom: Number(f.elements.tom.value), continuar: f.elements.continuar.checked, janela: Number(f.elements.janela.value), ...(f.elements.natural ? { natural: f.elements.natural.checked, id: f.elements.id.value, reserva: f.elements.reserva.value } : {}) }) || contarVoz());
   if (E.vozNatural) api('GET', '/api/vozes').then((r) => { const s = f.elements.id; for (const x of r.vozes) s.add(new Option(x.nome, x.id, false, x.id === ajVoz().id)); }).catch((e) => responder({ texto: e.message }));
 }
 // ------------------------------------------------------------------ o que aprendi: perguntas e respostas gerais, só de quem está usando
@@ -424,13 +424,15 @@ async function falarMesmo(texto, { seguir = false, pendente = false, fim = null,
   const vigia = (x) => { clearTimeout(relogio); relogio = setTimeout(volta, 4000 + x.length * 110); }; // se o aviso de "terminei" não vier. Só conta depois que o som começa: antes disso o microfone abriria e ela se ouviria
   if (viva) criaEscuta().calar('fala'); if (!t) return volta();
   if (E?.vozNatural && v.natural !== false) try { if (!(await somPronto())) throw new Error('Toque na tela uma vez para eu poder usar a voz natural.'); if (minha !== vez) return;
-    contarVoz(); const pedir = (x) => comLimite(api('POST', '/api/falar', { texto: x, voz: v.id }).then((r) => { trocou = r.porque || null; return som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer); }), E.vozLocal ? 25000 : 11000); let proxima = pedir(partes[0]);
+    contarVoz(); const pedir = (x) => comLimite(api('POST', '/api/falar', { texto: x, voz: v.id }).then((r) => { trocou = r.porque || null; return som.decodeAudioData(Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)).buffer); }), E.vozLocal ? 25000 : 17000); let proxima = pedir(partes[0]);
       while (partes.length) {
         const buf = await proxima; if (minha !== vez) return; vozCaiu = trocou ? { em: Date.now(), porque: trocou, local: true } : null; if (partes[1]) { proxima = pedir(partes[1]); proxima.catch(() => {}); }
         await new Promise((ok) => { const f = som.createBufferSource(); f.buffer = buf; f.connect(som.destination); f.onended = ok; tocando = f; vigia(partes[0]); rosto.dizer(partes[0]); f.start(); }); clearTimeout(relogio); if (minha !== vez) return; partes = partes.slice(1);
       }
       return volta();
-    } catch (e) { if (minha !== vez) return; vozCaiu = { em: Date.now(), porque: e.message }; if (!avisouVoz && E.eu.papel === 'dono' && !fala.hidden) { avisouVoz = true; fala.insertAdjacentHTML('beforeend', `<p class="mini fraca">Voz do celular: ${esc(e.message)}</p>`); } /* segue com a voz do celular, do ponto em que parou */ }
+    } catch (e) { if (minha !== vez) return; vozCaiu = { em: Date.now(), porque: e.message };
+      if (v.reserva !== 'celular') { if (!fala.hidden) fala.insertAdjacentHTML('beforeend', `<p class="mini fraca">Sem voz agora: ${esc(e.message)}</p>`); return volta(); } // a voz do Google só entra se a pessoa pediu
+      if (!avisouVoz && E.eu.papel === 'dono' && !fala.hidden) { avisouVoz = true; fala.insertAdjacentHTML('beforeend', `<p class="mini fraca">Voz do celular: ${esc(e.message)}</p>`); } /* segue com a voz do celular, do ponto em que parou */ }
   if (!('speechSynthesis' in window)) return volta();
   const resto = partes.join(' '), s = new SpeechSynthesisUtterance(resto), l = vozesDoAparelho(); vigia(resto);
   s.lang = 'pt-BR'; s.voice = l.find((x) => x.name === v.voz) || l[0] || null; s.rate = (v.ritmo || 1) * (RITMO[quemAgora()?.ritmo] || 1); s.pitch = v.tom || 1;
@@ -438,7 +440,7 @@ async function falarMesmo(texto, { seguir = false, pendente = false, fim = null,
 }
 /** A escolha da voz natural mora também na central: a escuta em segundo plano fala com a mesma. */
 let contou = '';
-function contarVoz() { const v = ajVoz(), x = JSON.stringify({ id: v.id || '', natural: v.natural !== false }); if (!E?.vozNatural || x === contou || globalThis.CASA_API) return; contou = x; api('POST', '/api/voz/escolha', JSON.parse(x)).catch(() => { contou = ''; }); }
+function contarVoz() { const v = ajVoz(), x = JSON.stringify({ id: v.id || '', natural: v.natural !== false, reserva: v.reserva || 'texto' }); if (!E?.vozNatural || x === contou || globalThis.CASA_API) return; contou = x; api('POST', '/api/voz/escolha', JSON.parse(x)).catch(() => { contou = ''; }); }
 function aplicar(r) { for (const x of r.resultados || []) { const a = E.aparelhos.find((y) => y.id === x.aparelhoId); if (a && x.estado) { a.estado = x.estado; a.fora = false; } else if (a && x.status === 'falhou') a.fora = true; } }
 let pedido = 0, esperando = 0; // o número do último pedido, e o que ainda não respondeu
 async function dizer(t, ouvida = false, palpite = null) {

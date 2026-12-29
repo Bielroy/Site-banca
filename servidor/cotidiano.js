@@ -46,6 +46,7 @@ export function criarCotidiano({ sentido, arquivo = ARQ, pontos: arqPontos = PON
     return base;
   }
   return {
+    respostas: () => abrir()?.itens.map((x) => x.r) || [],
     total: () => abrir()?.itens.length || 0, frases: () => abrir()?.l.map((x) => x.c) || [],
     /** { texto, pergunta } ou null. Na dúvida, null: errar aqui é pior que dizer que não sabe. */
     async achar(frase, { prazo = 1500 } = {}) {

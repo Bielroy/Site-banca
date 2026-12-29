@@ -38,7 +38,7 @@ import java.util.concurrent.Executors;
  */
 public class Escuta extends Service implements RecognitionListener, TextToSpeech.OnInitListener {
   static final String PARAR = "parar";
-  private static final int AVISO = 1, FIM = 2, PRAZO_VOZ = 9000; // a voz feita no próprio celular pode levar alguns segundos
+  private static final int AVISO = 1, FIM = 2, PRAZO_VOZ = 17000; // a voz feita no próprio celular pode levar alguns segundos
   /** Está escutando agora? A tela do app pergunta aqui. */
   static volatile boolean viva;
   static volatile String situacao = "";
@@ -55,6 +55,9 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
   private PowerManager.WakeLock acordado;
   private AudioManager som;
   private String endereco, acesso, nome;
+  /** Se a voz natural falhar, ficar quieta em vez de falar com a do celular. Quem decide é a pessoa, nos Ajustes da central. */
+  private boolean soNatural;
+  private String semVoz = "";
   private boolean noAparelho, ouvindo, ocupada, temVoz, baixou;
   private int falhas, semIdioma, parte, vez; // vez: cada fala tem um número; áudio que chega atrasado não toca
   private String fala;
@@ -81,6 +84,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     conversa = new Conversa(nome, prefs.getInt("janela", 8) * 1000L);
     som = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
     try { sinal = new ToneGenerator(AudioManager.STREAM_MUSIC, 35); } catch (RuntimeException e) { sinal = null; }
+    soNatural = prefs != null && prefs.getBoolean("soNatural", false);
     voz = new TextToSpeech(this, this);
     // Com a tela apagada o processador dorme, e a escuta junto. É isto que gasta bateria.
     acordado = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:escuta");
@@ -267,6 +271,7 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
     ocupada = true; // fala com o microfone fechado
     soltar();
     apitar(ToneGenerator.TONE_PROP_BEEP2, 300);
+    regraDaVoz(r);
     responder(juntar(lista(r.optJSONArray("avisos"))), null, false, r.optString("fala"), lista(r.optJSONArray("partes")));
   }
 
@@ -283,17 +288,19 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
       boolean caiu = false;
       try {
         JSONObject r = Central.pedir(endereco, "/api/escuta/pedir", new JSONObject().put("frase", frase).put("voz", true), chave, 90000);
-        t = r.optString("texto"); n = r.optString("nome"); f = r.optString("fala"); l = lista(r.optJSONArray("partes")); // central antiga não manda "fala": segue com a voz do celular
+        t = r.optString("texto"); n = r.optString("nome"); f = r.optString("fala"); l = lista(r.optJSONArray("partes")); final JSONObject regra = r; relogio.post(() -> regraDaVoz(regra)); // central antiga não manda "fala": segue com a voz do celular
       }
       catch (Central.SemAcesso e) { t = ""; caiu = true; }
       catch (Central.Recusou e) { t = e.getMessage(); } // o motivo de verdade, dito pela central
-      catch (Exception e) { t = "Não consegui falar com a central. Veja se ela está ligada."; }
+      catch (Exception e) { relogio.post(() -> semVoz = "A central não respondeu. Veja se ela está ligada."); t = "Não consegui falar com a central. Veja se ela está ligada."; }
       final String texto = t, novo = n, qual = f;
       final String[] pedacos = l;
       final boolean fora = caiu;
       relogio.post(() -> responder(texto, novo, fora, qual, pedacos));
     });
   }
+
+  private void regraDaVoz(JSONObject r) { soNatural = r.optBoolean("semCelular"); semVoz = r.optString("semVoz"); prefs.edit().putBoolean("soNatural", soNatural).apply(); }
 
   private static String juntar(String[] l) { StringBuilder s = new StringBuilder(); for (String x : l) s.append(x).append(' '); return s.toString().trim(); }
 
@@ -350,6 +357,12 @@ public class Escuta extends Service implements RecognitionListener, TextToSpeech
   }
 
   private void peloCelular(String texto) {
+    if (soNatural) { // um sinal curto e o motivo no aviso; o texto da resposta não aparece na tela bloqueada
+      apitar(ToneGenerator.TONE_PROP_NACK, 200);
+      avisos().notify(FIM, base("Respondi, mas sem voz").setContentText(semVoz.isEmpty() ? "A voz natural falhou agora." : semVoz).setAutoCancel(true).build());
+      terminei();
+      return;
+    }
     String t = texto.replaceAll("°C?", " graus").replace("kWh", "quilowatt-hora");
     if (t.length() > 1500) t = t.substring(0, 1500);
     if (!temVoz || t.isEmpty()) { terminei(); return; }

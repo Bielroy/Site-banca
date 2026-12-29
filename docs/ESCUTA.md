@@ -88,7 +88,7 @@ O app nunca vê a sua digital nem a sua sessão. Ele inventa um segredo, mostra 
 - Com a chave da ElevenLabs e um acesso que possa usar a voz natural, o app fala com **a voz escolhida em Ajustes > Voz**. A central faz o áudio e entrega; a chave nunca vai para o app. Precisa do app 0.3.0 ou mais novo; o antigo continua com a voz do celular.
 - O app só consegue pedir o áudio do que a central **acabou de responder para ele**, por 3 minutos. Não dá para mandar um texto e pedir para falar.
 - O áudio toca da memória, sem virar arquivo no app, e o microfone fica fechado enquanto toca.
-- Demorou mais de 2,5 segundos, falhou ou a cota acabou: a voz do celular fala o que falta. O motivo aparece em Ajustes > Voz.
+- Demorou demais, falhou ou a cota acabou: usa a voz local, se instalada. Sem ela, dá um sinal curto e mostra o motivo no aviso. A voz do Google só fala se você escolher isso em Ajustes > Voz, "Se a voz natural falhar".
 - A central guarda em disco, cifrado e no máximo 5 MB, o áudio de frases prontas ("TV da sala: ligado."), para não gastar cota de novo. Frase com nome de pessoa ou resposta da IA nunca fica.
 
 ## App aberto e escuta ligada ao mesmo tempo

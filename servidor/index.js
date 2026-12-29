@@ -79,6 +79,8 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     for (const [k, x] of falas) if (Date.now() - x.em > FALA_VALE || falas.size > 100) falas.delete(k); const partes = emPedacos(falavel(texto).slice(0, 1500), voz.temLocal() ? 110 : 220), i = id(); falas.set(i, { acesso: hash(token), pessoa: pessoa.id, partes, em: Date.now() });
     voz.falar(partes[0], null, pessoa).catch(() => {}); return { fala: i, partes }; // já vai fazendo a primeira parte, enquanto a resposta viaja
   }
+  /** Voz para o app em segundo plano. semCelular: se a natural falhar, o app não fala com a do celular (é o padrão). */
+  function comVoz(token, pessoa, texto) { if (!usaVoz(pessoa)) return {}; const e = voz.escolha(pessoa.id); if (!e.natural) return {}; const so = e.reserva !== 'celular'; if (!so && !voz.pronta()) return {}; return { ...guardarFala(token, pessoa, texto), ...(so ? { semCelular: true, ...(voz.caiu() ? { semVoz: voz.caiu().porque } : {}) } : {}) }; }
   const esperas = new Map(); // sessão -> a pergunta que ainda espera a IA
   const copias = criarCopias({ db, cofre, pasta, r2: criarR2(env), registro }), diagnostico = criarDiagnostico({ db, cerebro, estudo, saber, ia, casa, cameras, copias, registro, livre });
   const limite = limitador(), COOKIE = https ? '__Host-casa' : 'casa';
@@ -211,10 +213,10 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
       }
       if (u.pathname.endsWith('sair')) { contas.apagarEscuta(p.id, { token: t }); casa.auditar({ pessoa: p, origem: SEGUNDO_PLANO, oque: 'desligou a escuta em segundo plano', resultado: 'feito' }); return json(res, 200, { ok: true }); }
       const c = await lerJson(req, 4000);
-      if (u.pathname.endsWith('avisos')) { const corte = new AbortController(); res.on('close', () => corte.abort()); const x = await aovivo.app(p.id, { desde: Number(c.desde) || 0, micAntes: c.microfone === true, sinal: corte.signal }); return res.destroyed ? null : json(res, 200, { ...x, ...(x.avisos.length && c.voz === true && usaVoz(p) && voz.escolha(p.id).natural && voz.pronta() ? guardarFala(t, p, x.avisos.join(' ')) : {}) }); }
+      if (u.pathname.endsWith('avisos')) { const corte = new AbortController(); res.on('close', () => corte.abort()); const x = await aovivo.app(p.id, { desde: Number(c.desde) || 0, micAntes: c.microfone === true, sinal: corte.signal }); return res.destroyed ? null : json(res, 200, { ...x, ...(x.avisos.length && c.voz === true ? comVoz(t, p, x.avisos.join(' ')) : {}) }); }
       if (typeof c.frase === 'string' && await aovivo.ouviu(p.id, c.frase.slice(0, 400))) return json(res, 200, { texto: '', nome: assistente.nome(), tela: true }); // a tela aberta neste celular já respondeu, com o rosto e a voz dela
       const r = await assistente.conversar({ pessoa: p, frase: c.frase, origem: SEGUNDO_PLANO }); if (r.esqueceu) quem.apagar(p.id);
-      const texto = semTela(r); return json(res, 200, { texto, nome: assistente.nome(), ...(c.voz === true && texto && usaVoz(p) && voz.escolha(p.id).natural && voz.pronta() ? guardarFala(t, p, texto) : {}) }); // o app antigo não pede voz e segue igual
+      const texto = semTela(r); return json(res, 200, { texto, nome: assistente.nome(), ...(c.voz === true && texto ? comVoz(t, p, texto) : {}) }); // o app antigo não pede voz e segue igual
     }
     if (req.method === 'POST' && req.headers.origin !== origem) throw erro(403, 'Pedido de outro endereço.');
     if (req.method === 'GET' && u.pathname === '/api/camera/quadro') { if (!s) throw erro(401, 'Entre de novo.'); const a = cam(s, u.searchParams.get('id'), 'ver_camera'), q = cameras.quadro(a.id); if (!q) throw erro(404, cameras.estado(a.id).problema || 'Sem imagem agora.'); res.writeHead(200, { 'content-type': 'image/jpeg' }); return res.end(q); }

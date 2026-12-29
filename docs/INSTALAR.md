@@ -74,7 +74,7 @@ Custo estimado, gravando só movimento (uns 10% do tempo) e guardando 30 dias: m
 - `GEMINI_API_KEY`: responde perguntas gerais pela cota grátis do Google. Vem desligado e tem regras de idade e de privacidade: leia [IA.md](IA.md) antes.
 - `OPENAI_API_KEY`: transcreve a fala. É o que deixa a voz confiável no iPhone, onde o reconhecimento do navegador falha. Sem ela, use o microfone do teclado.
 
-- `ELEVENLABS_API_KEY`: voz natural nas respostas. O plano grátis da ElevenLabs dá poucos minutos por mês; sem cota, o celular volta a falar com a voz dele.
+- `ELEVENLABS_API_KEY`: voz natural nas respostas. O plano grátis da ElevenLabs dá poucos minutos por mês; sem cota, fala a voz local (`bash termux/extras.sh faber`) ou só aparece o texto.
 
 Com essas chaves, o texto do pedido (e o áudio, na transcrição) e o texto das respostas faladas vão para essas empresas. Avise quem mora na casa.
 

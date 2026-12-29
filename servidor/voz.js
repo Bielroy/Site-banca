@@ -7,16 +7,20 @@ import { cabe } from './ia.js';
 import { criarRegistro } from './registro.js';
 import { emFrases } from './pesquisa.js';
 import { INTENCOES } from '../comum/exemplos.js';
+import { ASSUNTOS } from '../comum/papo.js';
+import { criarCotidiano } from './cotidiano.js';
 
-const PEDACO = 400, MAXIMO = 1600, PRIMEIRO = 4000, TUDO = 12000, LISTA = 7 * 86400000, GUARDA = 5e6, VELHO = 60 * 86400000;
+const PEDACO = 400, MAXIMO = 1600, PRIMEIRO = 7000, TUDO = 14000, LISTA = 7 * 86400000, GUARDA = 3e7, VELHO = 60 * 86400000;
 /** Por que a voz natural parou, em linguagem simples. */
-const PORQUE = { chave: 'A chave da voz não foi aceita.', cota: 'A cota de voz acabou.', limite: 'Limite de voz natural de hoje.', rede: 'A voz natural não respondeu: parece faltar internet.', demorou: 'A voz natural demorou demais.', fora: 'A voz natural está com problema.', plano: 'O plano grátis da ElevenLabs não deixa mais usar esta voz por fora do site.', sem_voz: 'Sua conta da ElevenLabs não tem nenhuma voz liberada para a central.', permissao: 'A chave da ElevenLabs está sem permissão. Ela precisa de "Text to Speech" e de "Voices" (leitura).' }, DESCANSO = { chave: 3600000, cota: 1800000, rede: 15000, demorou: 30000, fora: 30000, plano: 3600000, sem_voz: 3600000, permissao: 3600000 };
+const PORQUE = { chave: 'A chave da voz não foi aceita.', cota: 'A cota de voz acabou.', limite: 'Limite de voz natural de hoje.', rede: 'A voz natural não respondeu: parece faltar internet.', demorou: 'A voz natural demorou demais.', fora: 'A voz natural está com problema.', plano: 'O plano grátis da ElevenLabs não deixa mais usar esta voz por fora do site.', sem_voz: 'Sua conta da ElevenLabs não tem nenhuma voz liberada para a central.', permissao: 'A chave da ElevenLabs está sem permissão. Ela precisa de "Text to Speech" e de "Voices" (leitura).' }, DESCANSO = { chave: 3600000, cota: 1800000, rede: 4000, demorou: 4000, fora: 4000 /* tropeço passa: tenta de novo já na próxima frase */, plano: 3600000, sem_voz: 3600000, permissao: 3600000 };
 /** Texto comprido em pedaços que ela consegue falar, sem cortar palavra. */
 export function emPedacos(texto, max = PEDACO) {
   const l = []; for (const f of emFrases(texto)) for (let x = f; x;) { const c = x.length <= max ? x.length : Math.max(1, x.lastIndexOf(' ', max) + 1 || max), y = x.slice(0, c).trim(); x = x.slice(c).trim(); if (l.length && l.at(-1).length + y.length < max) l[l.length - 1] += ` ${y}`; else if (y) l.push(y); } return l;
 }
 // Frases prontas, iguais em qualquer casa: podem ficar guardadas em áudio. Nada que tenha nome de pessoa, anotação ou resposta de IA.
-const PRONTAS = new Set(['Deixa eu ver.', 'Certo, parei.', 'De nada!', 'Sempre que precisar.', 'Até logo. Estou por aqui se precisar.', 'Tudo bem, e você?', 'Tudo certo por aqui. E com você?', 'Tudo em ordem. Precisa de alguma coisa?', 'Certo, deixei como estava.', 'Certo, não mexi em nada.', 'Está tudo desligado.', 'Qual deles?', 'Qual delas?', 'Em qual TV?', 'Em qual ar?', ...Object.values(INTENCOES).flatMap((x) => [...(x.respostas || []), ...(x.naoFaz ? [x.naoFaz] : [])]).flatMap((x) => [x, ...emFrases(x)])]);
+const PRONTAS = new Set(['Deixa eu ver.', 'Certo, parei.', 'De nada!', 'Sempre que precisar.', 'Até logo. Estou por aqui se precisar.', 'Tudo bem, e você?', 'Tudo certo por aqui. E com você?', 'Tudo em ordem. Precisa de alguma coisa?', 'Certo, deixei como estava.', 'Certo, não mexi em nada.', 'Está tudo desligado.', 'Qual deles?', 'Qual delas?', 'Em qual TV?', 'Em qual ar?', ...Object.values(INTENCOES).flatMap((x) => [...(x.respostas || []), ...(x.naoFaz ? [x.naoFaz] : [])]).flatMap((x) => [x, ...emFrases(x)]), ...ASSUNTOS.flatMap(([, , l]) => l).filter((x) => !x.includes('{v}'))]);
+let doLivro; /** Resposta pronta do dia a dia, inteira ou um pedaço dela: também é igual em qualquer casa. */
+const doDia = (t) => t.length > 30 && (doLivro ||= criarCotidiano({}).respostas()).some((r) => r.includes(t));
 const DITO = /^(ligado|desligado|em \d\d(,5)? graus|com o volume mais (alto|baixo)|pausado|tocando|no WindFree|com o mudo alternado|tela liberada)\.$/;
 
 export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [], env = process.env, base = 'https://api.elevenlabs.io', registro = criarRegistro(), local = null }) {
@@ -24,8 +28,10 @@ export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [],
   const chave = () => env.ELEVENLABS_API_KEY?.trim(), fechadas = new Map(); // fechadas: vozes que o plano da pessoa recusou, para não insistir hoje
   const falhou = (motivo) => Object.assign(erro(motivo === 'limite' ? 429 : 502, PORQUE[motivo], { motivo }), { motivo }), cair = (motivo) => { queda = { em: queda?.motivo === motivo ? queda.em : Date.now(), motivo, ate: Date.now() + (DESCANSO[motivo] || 0) }; return falhou(motivo); };
   /** ler(r): o que fazer com o corpo. O relógio só fica folgado depois que a resposta começa. */
-  async function pedir(caminho, opc, ler) {
-    if (!chave()) throw erro(501, 'A voz natural não está ligada.'); if (queda && Date.now() < queda.ate) throw falhou(queda.motivo); // acabou de falhar: o celular fala na hora, sem esperar de novo
+  /** Um tropeço da internet ou da ElevenLabs não cala ninguém: tenta mais uma vez antes de desistir. */
+  async function pedir(caminho, opc, ler) { try { return await pedirUma(caminho, opc, ler); } catch (e) { if (e.repetida || !(e.http >= 500 || (e.motivo === 'rede' && !e.http))) throw e; queda = null; await new Promise((r) => { setTimeout(r, 350); }); return pedirUma(caminho, opc, ler); } }
+  async function pedirUma(caminho, opc, ler) {
+    if (!chave()) throw erro(501, 'A voz natural não está ligada.'); if (queda && Date.now() < queda.ate) throw Object.assign(falhou(queda.motivo), { repetida: true }); // acabou de falhar: não faz a pessoa esperar de novo
     const t0 = Date.now(), corte = new AbortController(); let relogio = setTimeout(() => corte.abort(), PRIMEIRO);
     try {
       const r = await buscar(base + caminho, { ...opc, redirect: 'error', headers: { 'xi-api-key': chave(), ...opc?.headers }, signal: corte.signal }); clearTimeout(relogio); relogio = setTimeout(() => corte.abort(), TUDO - PRIMEIRO);
@@ -40,7 +46,7 @@ export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [],
     buscando ||= pedir('/v1/voices', {}, (r) => r.json()).then((d) => { const ordem = (v) => ['generated', 'cloned', undefined, 'premade'].indexOf(v.category) + 1 || 9, l = (d.voices || []).sort((x, y) => ordem(x) - ordem(y)) /* as criadas pela pessoa funcionam até no plano grátis; as da biblioteca, só no pago */.slice(0, 40).map((v) => ({ id: String(v.voice_id), nome: String(v.name).slice(0, 60) })); vozes = { em: Date.now(), l }; if (l.length) db.ajustar('vozes_lista', vozes); return l; }).finally(() => { buscando = null; }); return buscando;
   }
   // ---- áudio guardado no disco, cifrado: só das frases prontas
-  const comum = (t) => PRONTAS.has(t) || aparelhos().some((n) => t.startsWith(`${n}: `) && DITO.test(t.slice(n.length + 2)));
+  const comum = (t) => PRONTAS.has(t) || doDia(t) || aparelhos().some((n) => t.startsWith(`${n}: `) && DITO.test(t.slice(n.length + 2)));
   const arquivo = (k) => path.join(dir, `${crypto.createHmac('sha256', cofre.segredoHmac).update(`voz|${k}`).digest('hex').slice(0, 40)}.enc`);
   function doDisco(k) { if (!dir) return null; const a = arquivo(k); try { const x = cofre.abrir(fs.readFileSync(a, 'utf8'), 'voz'); if (x.k !== k) return null; const d = new Date(); fs.utimesSync(a, d, d); return x.audio; } catch { return null; } }
   function noDisco(k, audio) {
@@ -81,14 +87,14 @@ export function criarVoz({ db, cofre = null, pasta = null, aparelhos = () => [],
     } catch (e) { if (e.motivo !== 'plano') throw e; fechadas.set(id, Date.now() + 86400000); }
     throw cair('plano');
   }
-  const escolha = (pessoa) => ({ id: '', natural: true, ...db.ajuste(`voz:${pessoa}`, {}) });
+  const escolha = (pessoa) => ({ id: '', natural: true, reserva: 'texto', ...db.ajuste(`voz:${pessoa}`, {}) });
   return {
     falar, ligada: () => !!chave() || !!local?.ligada(), escolha, pronta: () => !!local?.ligada() || !(queda && Date.now() < queda.ate), temLocal: () => !!local?.ligada(),
     /** Para escolher nos Ajustes. A ElevenLabs fora do ar não esconde as vozes daqui. */
     async listar() { const aqui = local?.vozes() || []; if (!chave()) return aqui; try { return [...aqui, ...await listar()]; } catch (e) { if (!aqui.length) throw e; return aqui; } },
     /** "Testar": esquece a queda e tenta de novo agora, para dizer o motivo de verdade. */
     async testar(pessoa) { if (!chave()) return { ok: false, porque: local?.ligada() ? 'Sem chave da ElevenLabs. Uso a voz feita neste aparelho.' : 'Falta a chave ELEVENLABS_API_KEY no arquivo .env.' }; queda = null; fechadas.clear(); vozes = null; try { await listar({ nova: true }); const r = await deFora('Oi, tudo bem?', escolha(pessoa.id).id.replace(/^local:.*/, ''), pessoa); return { ok: !!r.audio, porque: 'A ElevenLabs respondeu.' }; } catch (e) { return { ok: false, porque: e.publico ? e.message : PORQUE.fora }; } },
-    async escolher(pessoa, { id = '', natural = true }) { id = String(id || '').slice(0, 60); if (id && !/^(local:)?[\w-]+$/.test(id)) throw erro(400, 'Voz estranha.'); db.ajustar(`voz:${pessoa}`, { id, natural: natural !== false }); },
+    async escolher(pessoa, { id = '', natural = true, reserva = 'texto' }) { id = String(id || '').slice(0, 60); if (id && !/^(local:)?[\w-]+$/.test(id)) throw erro(400, 'Voz estranha.'); db.ajustar(`voz:${pessoa}`, { id, natural: natural !== false, reserva: reserva === 'celular' ? 'celular' : 'texto' }); },
     /** Deixa a lista de vozes pronta. Falhar aqui não é problema de ninguém. */
     aquecer() { if (chave() && !(vozes || db.ajuste('vozes_lista'))) listar().catch(() => {}); },
     /** Por que está sem voz natural agora: { em, porque } ou null. */
