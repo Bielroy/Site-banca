@@ -2,6 +2,9 @@
 // A IA só PROPÕE. Quem decide é a política; quem confirma é a pessoa, na tela.
 import { depoisDoNome, entender, escolher, falar } from '../comum/entender.js';
 import { interpretar, lembrar, sugerir, apelido } from '../comum/contexto.js';
+import { FERRAMENTA_FORMA } from './formas.js';
+import { NOMES_MOLDE } from '../comum/moldes.js';
+import { COMO_MONTAR, ESQUEMA_PECA } from '../comum/pecas.js';
 import { FORMAS, validarCena, resumoCena, acharCena, pedeCena, SEI_DE_COR } from '../comum/cenas.js';
 import { limpar, rotinaDaFrase } from '../comum/entender.js';
 import { social, semSaudacao, exemplos } from '../comum/social.js';
@@ -39,7 +42,7 @@ const FERRAMENTAS = [
   { name: 'comandar_aparelho', description: `Pede uma ação. O servidor confere permissão e limites e devolve o que aconteceu de verdade. Ações por tipo: ${Object.entries(ACOES).map(([t, a]) => `${t}: ${Object.keys(a).join(', ')}`).join(' | ')}. modo: ${MODOS_AR.join('/')}; vento: ${VENTOS.join('/')}; app: ${APPS_TV.join('/')}; mostrar (põe na TV): ${MOSTRAR.join('/')}.`, input_schema: { type: 'object', properties: { aparelho_id: { type: 'string' }, acao: { type: 'string' }, valor: { type: ['number', 'string'] } }, required: ['aparelho_id', 'acao'] } },
   { name: 'consultar_energia', description: 'Gasto por aparelho cadastrado. "estimado" quer dizer calculado pela potência, não medido.', input_schema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'mes'] } }, required: ['periodo'] } },
   { name: 'propor_rotina', description: 'Mostra um rascunho de rotina na tela para a pessoa salvar. Não salva sozinha.', input_schema: { type: 'object', properties: { nome: { type: 'string' }, frase: { type: 'string', description: 'O que falar para ativar' }, hora: { type: 'string', description: 'HH:MM, opcional' }, passos: { type: 'array', items: { type: 'object', properties: { aparelho_id: { type: 'string' }, acao: { type: 'string' }, valor: { type: ['number', 'string'] } }, required: ['aparelho_id', 'acao'] } } }, required: ['nome', 'passos'] } },
-  { name: 'explicar_em_cena', description: 'Mostra uma explicação em passos na tela: bolinhas formam o objeto de cada passo enquanto você fala. Use para receitas, consertos, "como fazer" e explicações com etapas. Em receita: um passo por ingrediente com segue=true, depois o preparo. A cena inteira vai numa chamada só.', input_schema: { type: 'object', properties: { titulo: { type: 'string' }, passos: { type: 'array', maxItems: 20, items: { type: 'object', properties: { fala: { type: 'string', description: 'O que você diz em voz alta, até 300 letras, com quantidades por extenso' }, texto: { type: 'string', description: 'Legenda curta na tela, até 40 letras, ex.: 3 ovos' }, forma: { type: 'string', enum: FORMAS }, icone: { type: 'string', description: 'Um emoji do objeto, só quando nenhuma forma servir' }, minutos: { type: 'number', description: 'Tempo de espera do passo, se houver' }, segue: { type: 'boolean', description: 'true = passa sozinho ao terminar de falar; false = espera a pessoa dizer próximo' } }, required: ['fala', 'texto'] } } }, required: ['titulo', 'passos'] } },
+  { name: 'explicar_em_cena', description: 'Mostra uma explicação em passos na tela: bolinhas formam o objeto de cada passo enquanto você fala. Use para receitas, consertos, "como fazer" e explicações com etapas. Em receita: um passo por ingrediente com segue=true, depois o preparo. A cena inteira vai numa chamada só.', input_schema: { type: 'object', properties: { titulo: { type: 'string' }, objetos: { type: 'array', maxItems: 6, description: `Só para o que não está pronto nem tem molde, ou para mostrar por dentro ou em fases. ${COMO_MONTAR}`, items: { type: 'object', properties: { nome: { type: 'string' }, pecas: { type: 'array', maxItems: 30, items: ESQUEMA_PECA } }, required: ['nome', 'pecas'] } }, passos: { type: 'array', maxItems: 20, items: { type: 'object', properties: { fala: { type: 'string', description: 'O que você diz em voz alta, até 300 letras, com quantidades por extenso' }, texto: { type: 'string', description: 'Legenda curta na tela, até 40 letras, ex.: 3 ovos' }, forma: { type: 'string', description: `O objeto do passo. Prontos: ${FORMAS.join(', ')}. De molde, e aceitam detalhes ("gato com asas"): ${NOMES_MOLDE.join(', ')}. Ou o nome de um dos seus "objetos"` }, icone: { type: 'string', description: 'Um emoji do objeto, só quando nenhuma forma servir' }, minutos: { type: 'number', description: 'Tempo de espera do passo, se houver' }, segue: { type: 'boolean', description: 'true = passa sozinho ao terminar de falar; false = espera a pessoa dizer próximo' } }, required: ['fala', 'texto'] } } }, required: ['titulo', 'passos'] } },
   { name: 'consultar_costumes', description: 'O que a central aprendeu sobre os horários da casa, com sugestões e avisos de agora. Não diz quem fez.', input_schema: { type: 'object', properties: {} } },
   { name: 'prever_tempo', description: 'Tempo de agora e previsão de 7 dias só para a cidade da casa. Números de um serviço de meteorologia; o que vier vazio você não sabe.', input_schema: { type: 'object', properties: {} } },
 ];
@@ -64,7 +67,7 @@ export function semTela(r) {
   const t = r.texto.replace('Toque para abrir.', 'Para tocar, peça com a central aberta.'), faltam = (r.opcoes || []).filter((o) => !t.includes(o)); return faltam.length ? `${t} ${faltam.join(', ou ')}?` : t;
 }
 
-export function criarAssistente({ db, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, saber, cerebro, estudo, afazeres, sentido, testarRede = null, habitos = null, env = process.env, registro = criarRegistro() }) {
+export function criarAssistente({ db, formas, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, saber, cerebro, estudo, afazeres, sentido, testarRede = null, habitos = null, env = process.env, registro = criarRegistro() }) {
   const nome = () => db.ajuste('nome', 'Jarvis');
 
   function fraseEnergia(filtro, periodo) {
@@ -148,6 +151,12 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       messages.push({ role: 'user', content });
     }
     return { texto: dito() || 'Esse pedido ficou comprido demais. Tente por partes.', ...extra, ...(falas.length ? {} : { passageiro: true }), leuInternet, ag };
+  }
+  /** A IA escreve as peças de um objeto. Vai só o nome dele e, se for conserto, as peças de antes: nada da casa nem da conversa. */
+  async function pedirForma(pessoa, pedido, antes, sinal) {
+    const ag = agente(PADRAO), frase = `Monte: ${pedido}`, { ordem: l } = ia.rota({ pessoa, frase, ag }); if (!l.length) return { falta: true }; const inteira = antes ? `${frase}\nPeças de antes: ${JSON.stringify(antes).slice(0, 6000)}` : frase; let ultima = null;
+    for (const de of l) try { const d = de === 'gemini' ? await ia.geral({ pessoa, ag, frase: inteira, ferramentas: [FERRAMENTA_FORMA], sinal, montar: true }) : await ia.chamar({ pessoa, agente: 'jarvis:formas', modelo: ia.modeloDe(ag), max_tokens: 3500, system: 'Você monta objetos com peças simples. Responda só usando montar_forma, com um objeto fácil de reconhecer.', tools: [FERRAMENTA_FORMA], messages: [{ role: 'user', content: inteira }], ...(sinal ? { sinal } : {}) }); const u = d.content.find((x) => x.type === 'tool_use' && x.name === 'montar_forma'); if (u) return u.input; } catch (e) { ultima = e; if (motivoDe(e) === 'cancelado') throw e; registro.falha('formas', e); }
+    return ultima ? { falta: true } : null;
   }
   /** Pergunta geral ao Gemini. Vai só a frase e, se ela continuar um assunto, o que ele mesmo já respondeu: sem nome, aparelhos, consumo, anotações, histórico ou ferramentas da casa. */
   async function perguntarGemini({ pessoa, frase, turnos, ag, sinal }) {
@@ -335,6 +344,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       if (r.via === 'nada' && !palpite && !fixo() && lembradas.ligado(pessoa.id) && duravel(dita()) && !ia.daCasa(dita())) lembradas.faltou(pessoa.id, dita()); // fica na lista "não soube", para ensinar depois
       if (antesDisso && r.via !== 'nada') r.texto = antesDisso + r.texto;
       if (!r.muda) c.mem.ultimaFala = r.texto; delete r.muda; /* "certo, deixei como estava" não é o que ela quer que repita */ c.tela = r.pendencia ? { id: r.pendencia.id } : null; if (fixo()) c.agente.em = Date.now(); else if (r.ag) c.agente = { id: r.ag.id, fixo: false, em: Date.now() };
+      if (r.cena) formas.daCena(pessoa.id, r.cena);
       if (r.cena && !r.tarefa && (sessao || origem === SEGUNDO_PLANO || origem === 'siri') /* pedida com a tela apagada: fica esperando a pessoa abrir */ && r.cena.passos.length > 1) r.tarefa = tarefas.comecar(pessoa.id, r.ag?.id || 'cozinha', { tipo: 'cena', cena: r.cena, passo: 0 });
       if (!passageiro) conversas.guardar(conversa, { eu: crua, ela: guarda, ...(leuInternet ? { web: true } : {}), ...(gemini ? { gemini: true } : {}) }); return r; // falha, aviso de limite e cumprimento não viram fala da assistente
     };
@@ -364,6 +374,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       if (resposta && SIM.test(limpar(frase).replace(/,/g, '')) && c.tela && db.um('SELECT 1 x FROM pendencias WHERE id=? AND vence>?', c.tela.id, Date.now())) { const tela = c.tela; return { ...fecha({ texto: 'Essa eu só faço com o seu toque em Confirmar, na tela.', humor: 'atento', passageiro: true, muda: true }), ...(c.tela = tela, {}) }; }
       if (resposta && !/^nao$/.test(limpar(frase)) && ultimo && Date.now() - ultimo.em < 300000 && /\?\s*$/.test(ultimo.ela) && ultimo.ela === c.mem.ultimaFala && Date.now() - (c.geral?.em || 0) < 300000) direto = true; // ela perguntou "quer que eu explique melhor?"
       const criador = quemFez(frase); if (criador) { solta(); return fecha({ texto: criador, humor: 'feliz' }); }
+      const fm = palpite || soTraduz(frase) || fixo()?.id === 'tradutor' || (c.ultimoEm || 0) > (c.formaEm || 0) && /^(mais|menos|aumenta|diminui)\b/.test(limpar(frase)) ? null : await formas.falar(pessoa.id, frase, { aparelhos: aps, pedirIA: (q, antes) => pedirForma(pessoa, q, antes, sinal) }); if (fm) { solta(); c.formaEm = Date.now(); const { pedido: _, ...x } = fm; return fecha(x); }
       if (!palpite) { const pl = await afazeres.plano(pessoa, frase, aps, c); if (pl) return fecha(pl); const eu = await sobreMim(pessoa, frase, aps, conversa); if (eu) { solta(); return fecha(eu); } }
       const alto = soTraduz(frase) || fixo()?.id === 'tradutor' ? null : perguntaCeu(frase); if (alto) { solta(); return fecha(await ceuDeHoje(pessoa, alto)); }
       const dentro = soTraduz(frase) || palpite ? null : await termometro(pessoa, frase, aps); if (dentro) { solta(); return fecha(dentro); }

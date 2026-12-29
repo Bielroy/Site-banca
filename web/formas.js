@@ -3,6 +3,7 @@
 // jeito: 0 parado, 1 gira em pé (redemoinho), 2 sobe (vapor, fogo), 3 cai (chuva), 4 vira para quem olha (sem costas)
 // parte: 0 é o corpo; de 1 em diante, uma peça que se mexe inteira (hélice, tampa, ponteiro) ou uma corrente de bolinhas (água, faísca).
 // Cada peça custa uma conta por quadro, não uma por bolinha. As formas menos usadas ficam em formas-mais.js e só vêm quando alguém pede.
+import { montar } from './montar.js';
 const PI2 = Math.PI * 2, E = 0.064;
 const lin = (a, b, t) => a + (b - a) * t;
 class Obra {
@@ -122,16 +123,18 @@ function doEmoji(txt) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4; if (d[k + 3] < 110) continue; cheios++; const [r, g, a] = [d[k], d[k + 1], d[k + 2]], mx = Math.max(r, g, a), mn = Math.min(r, g, a), luz = (r * 0.3 + g * 0.59 + a * 0.11) / 255, q = mx - mn > 70 && r === mx && g < r * 0.78 ? 1 : 0; const X = (i / N - 0.5) * 2.1, Y = (0.5 - j / N) * 2.1; b.poe(X, Y, 0.1 + luz * 0.16, 0.5 - luz, 0.35 * luz, 0.35 + luz, q, 4); }
   return cheios > 60 ? b : null;
 }
+const embaralhar = (f) => { for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; } return f; };
 const feitas = new Map(); let mais = null, completa = false;
 /** Traz as formas de formas-mais.js. Pode chamar quantas vezes quiser; se a rede falhar, a próxima tenta de novo. */
 export const carregar = () => (mais ||= import('./formas-mais.js').then((m) => { m.somar(LISTA, FERRAMENTAS); NOMES.splice(0, NOMES.length, ...Object.keys(LISTA)); completa = true; }).catch((e) => { mais = null; throw e; }));
 /** Ainda pode aparecer com esse nome depois de carregar()? */
-export const falta = (nome) => !completa && !!nome && !Object.hasOwn(LISTA, nome);
+export const falta = (nome) => !completa && !!nome && typeof nome === 'string' && !Object.hasOwn(LISTA, nome);
 /** nome de FORMAS ou um emoji. null = não dá para montar. */
 export function forma(nome, icone = '') {
+  if (nome && typeof nome === 'object') { const k = JSON.stringify(nome.pecas) + (nome.escala || ''); if (feitas.has(k)) return feitas.get(k); let f = null; try { const b = montar(nome); f = embaralhar(b.l); Object.assign(f, { partes: b.partes, corpo: b.corpo, foto: b.foto, tomba: b.tomba }); } catch { return null; } if (feitas.size > 220) for (const x of feitas.keys()) if (x[0] === '[') { feitas.delete(x); break; } feitas.set(k, f); return f; } // moldado na hora
   const k = nome || icone; if (!k) return null; if (feitas.has(k)) return feitas.get(k);
   let f = null, b = null; try { b = Object.hasOwn(LISTA, nome || '') ? LISTA[nome]() : icone ? doEmoji(icone) : null; f = b?.l || null; } catch { f = null; }
-  if (f) { for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; } Object.assign(f, { partes: b.partes, corpo: b.corpo, foto: b.foto || 0, tomba: b.tomba ?? (DE_CIMA.has(nome) ? 0.5 : 0.16) }); } // embaralha: se faltar bolinha, falta por igual
+  if (f) { embaralhar(f); Object.assign(f, { partes: b.partes, corpo: b.corpo, foto: b.foto || 0, tomba: b.tomba ?? (DE_CIMA.has(nome) ? 0.5 : 0.16) }); } // embaralha: se faltar bolinha, falta por igual
   if (f || !falta(nome)) feitas.set(k, f); return f;
 }
 export const NOMES = Object.keys(LISTA);
@@ -182,11 +185,11 @@ export function projetar(f, { t = f.foto, s = 3, giro = 0.35 } = {}, diz) {
 const desenhos = new Map();
 /** O objeto parado, em SVG leve, para a TV: ela é fraca demais para animar milhares de bolinhas. '' = não existe. */
 export function desenho(nome) {
-  if (!Object.hasOwn(LISTA, nome || '')) return ''; if (desenhos.has(nome)) return desenhos.get(nome);
+  const o = nome && typeof nome === 'object'; if (o ? !forma(nome) : !Object.hasOwn(LISTA, nome || '')) return ''; if (desenhos.has(nome)) return desenhos.get(nome);
   const N = 5, lotes = [0, 1].map(() => Array.from({ length: N }, () => ''));
   projetar(forma(nome), {}, (x, y, k, luz, q, a, j) => { const br = (j ? luz : 0.16 + 0.84 * luz ** 1.5) * a; lotes[q ? 1 : 0][Math.min(N - 1, Math.floor(br * N))] += `M${Math.round(500 + x * 340)} ${Math.round(500 + y * 340)}h0`; });
   const s = `<svg viewBox="0 0 1000 1000" fill="none" stroke-linecap="round" stroke-width="11">${lotes.map((l, q) => l.map((d, i) => (d ? `<path stroke="${q ? '#ff6a3d' : '#f4f1ec'}" stroke-opacity="${(0.25 + (i + 1) / N * 0.75).toFixed(2)}" d="${d}"/>` : '')).join('')).join('')}</svg>`;
-  desenhos.set(nome, s); return s;
+  if (!o) desenhos.set(nome, s); return s;
 }
 const FERRAMENTAS = { Obra, PI2, lin };
 if (typeof document === 'undefined') await carregar(); // na central, que desenha para a TV, já vem tudo

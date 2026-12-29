@@ -24,6 +24,9 @@ import { criarAssistente, semTela, SEGUNDO_PLANO } from './assistente.js';
 import { criarVoz, emPedacos } from './voz.js';
 import { criarVozLocal } from './voz-local.js';
 import { criarAoVivo } from './aovivo.js';
+import { criarFormas } from './formas.js';
+import { validarObjeto } from '../comum/pecas.js';
+import { limpar } from '../comum/entender.js';
 import { criarGuardados } from './guardados.js';
 import { criarLembretes } from './lembretes.js';
 import { criarSentido } from './sentido.js';
@@ -63,8 +66,8 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   const ia = criarIA({ db, env, url: urlIA, urlGemini, ...(agoraIA ? { agora: agoraIA } : {}), registro }), habitos = criarHabitos({ db, env, ia, registro });
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), sentido = criarSentido({ env, registro }), lembradas = criarLembradas({ db, cofre, registro, sentido }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), saber = criarSaber({ db, cofre, registro }), cerebro = criarCerebro({ env, registro });
-  const aovivo = criarAoVivo(), guardados = criarGuardados({ db, cofre, registro }), documentos = criarDocumentos({ guardados, sentido, cerebro, registro }), lembretes = criarLembretes({ guardados, avisar: aovivo.avisar, env, registro, ...opcLembretes }), afazeres = criarAfazeres({ db, guardados, lembretes, sentido, documentos, casa, clima, ouvindo: aovivo.alguem });
-  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, afazeres, sentido, testarRede, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
+  const aovivo = criarAoVivo(), guardados = criarGuardados({ db, cofre, registro }), documentos = criarDocumentos({ guardados, sentido, cerebro, registro }), lembretes = criarLembretes({ guardados, avisar: aovivo.avisar, env, registro, ...opcLembretes }), formas = criarFormas({ guardados, registro }), afazeres = criarAfazeres({ db, guardados, lembretes, sentido, documentos, casa, clima, ouvindo: aovivo.alguem });
+  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, formas, afazeres, sentido, testarRede, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const vozLocal = criarVozLocal({ env, registro, ...opcVozLocal });
   const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro, local: vozLocal }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
@@ -112,6 +115,9 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
     'POST /api/voz/escolha': [true, async ({ s, c }) => { exige(s, 'voz_paga'); await voz.escolher(s.pessoa.id, c); return { ok: true }; }],
     'GET /api/memoria': [true, ({ s }) => ({ janela: db.ajuste(`janela:${s.pessoa.id}`) || PADRAO_JANELA, janelas: Object.entries(JANELAS).map(([id, x]) => ({ id, nome: x.nome, diz: x.diz })), falas: conversas.todas(s.pessoa.id).length, claude: !!env.ANTHROPIC_API_KEY && pode(s.pessoa, 'usar_ia') !== false, documentos: documentos.listar(s.pessoa.id), notas: db.ajuste(`notas:${s.pessoa.id}`, []), sentido: sentido.ligado(), lembretes: lembretes.ativos(s.pessoa.id).map((x) => ({ id: x.id, tipo: x.tipo, nome: x.nome, em: x.em, repete: x.repete, saida: !!x.saida, pausado: x.pausado || null })) })],
     'POST /api/memoria/janela': [true, ({ s, c }) => { if (!Object.hasOwn(JANELAS, String(c.janela))) throw erro(400, 'Escolha um tamanho.'); db.ajustar(`janela:${s.pessoa.id}`, c.janela); return { ok: true }; }],
+    'GET /api/formas': [true, ({ s }) => ({ formas: formas.listar(s.pessoa.id) })],
+    'POST /api/formas': [true, ({ s, c }) => { limite(`formas:${s.pessoa.id}`, 30, 600000); const o = validarObjeto(c.objeto); if (!o || limpar(o.nome).length < 2) throw erro(400, 'Dê um nome e faça um desenho.'); formas.guardar(s.pessoa.id, o.nome, o, 'mao'); return { ok: true, nome: o.nome }; }],
+    'POST /api/formas/apagar': [true, ({ s, c }) => { if (!formas.tirar(s.pessoa.id, c.id)) throw erro(404, 'Isso já foi apagado.'); return { ok: true }; }],
     'POST /api/memoria/apagar': [true, ({ s, c }) => { const p = s.pessoa.id; if (c.documento && !documentos.tirar(p, c.documento)) throw erro(404, 'Isso já foi apagado.'); if (c.lembrete && !lembretes.tirar(p, c.lembrete)) throw erro(404, 'Isso já foi apagado.'); if (typeof c.nota === 'string') db.ajustar(`notas:${p}`, db.ajuste(`notas:${p}`, []).filter((x) => x !== c.nota)); return { ok: true }; }],
     'POST /api/memoria/texto': [true, async ({ s, c }) => { limite(`importar:${s.pessoa.id}`, 20, 600000); const t = String(c.texto || ''); if (t.trim().length < 20) throw erro(400, 'Cole um texto maior.'); return documentos.importar(s.pessoa.id, { nome: c.nome || 'Texto colado', texto: t }); }],
     'POST /api/memoria/arquivo': [true, async ({ s, u, bruto }) => { limite(`importar:${s.pessoa.id}`, 20, 600000); return documentos.importar(s.pessoa.id, { nome: u.searchParams.get('nome'), dados: bruto }); }],

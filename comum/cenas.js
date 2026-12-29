@@ -1,6 +1,8 @@
 // Cenas: uma explicação em passos, cada um com uma fala e uma forma que as bolinhas montam.
 // A IA pode escrever a cena, mas só passa daqui o que tem o formato certo. Nada vira HTML nem comando.
 import { limpar } from './entender.js';
+import { validarObjeto } from './pecas.js';
+import { moldeDaFala, deMolde } from './moldes.js';
 
 /** Formas em 3D que o app sabe montar. O que não estiver aqui sai de um emoji. */
 export const FORMAS = ['panela', 'frigideira', 'tigela', 'forma', 'liquidificador', 'forno', 'fogo', 'batedor', 'colher', 'faca', 'copo', 'prato', 'garrafa', 'lata', 'saco', 'cubos', 'sal', 'caixa', 'barra', 'ovos', 'cenouras', 'bolo', 'bolinhas', 'gota', 'relogio', 'termometro', 'nuvem', 'chuva', 'sol', 'lampada', 'tv', 'ar', 'geladeira', 'tomada', 'casa', 'raio', 'chave', 'parafuso', 'globo', 'coracao', 'alerta', 'pizza', 'pao', 'cafe', 'hamburguer', 'frango', 'macarrao', 'arroz', 'maca', 'banana', 'tomate', 'limao', 'queijo', 'sorvete', 'microondas', 'airfryer', 'tabua', 'ovo', 'carne', 'pipoca', 'milho', 'chaleira', 'batedeira', 'porta', 'janela', 'sofa', 'cama', 'chuveiro', 'torneira', 'vassoura', 'lavadora', 'ventilador', 'camera', 'roteador', 'celular', 'notebook', 'controle', 'lixeira', 'cadeado', 'aviao', 'carro', 'onibus', 'bicicleta', 'mala', 'praia', 'montanha', 'arvore', 'flor', 'guardachuva', 'neve', 'lua', 'arcoiris', 'violao', 'nota', 'bola', 'livro', 'foguete', 'planeta', 'presente', 'balao', 'taca', 'gato', 'cachorro', 'passaro', 'peixe', 'martelo', 'chavefenda', 'furadeira', 'escada', 'balde'];
@@ -17,6 +19,12 @@ const DIZ = Object.entries({
 }).filter(([, v]) => v).map(([forma, v]) => [forma, new RegExp(`(?:^|[^\\w-])(?:${v})(?![\\w-])`)]);
 const TRISTE = /\b(morr\w*|falec\w*|morte|luto|velorio|enterro|hospital|doentes?|doenca|acidente|assalt\w*|roub\w*|trist\w*|depress\w*|suic\w*|machuc\w*|sangu\w*|dor|perdi|sumiu|incendio|socorro|emergencia|samu|vazamento de gas|cheiro de gas)\b/;
 /** A forma que combina com o que foi dito, ou ''. Em assunto triste ou de susto, nenhuma. */
+const VAGAS = new Set('banco banquinho banqueta torre pessoa homem mulher gente boneco onda ondas vela estrela bateria metro celula olho ema bode teclado caneta joia prateleira armario mesa cadeira dente ponte igreja predio edificio dengue barata mosca mosquito rato cobra pilha espada cristal cruzeiro lagarta'.split(' '));
+/** Conversa sobre uma coisa que tem molde ("me fala da girafa"): o objeto, ou null. Palavra que quer dizer muita coisa fica de fora. */
+export function objetoDaFala(frase) {
+  const t = limpar(frase).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim(); if (!t || TRISTE.test(t)) return null; const x = /(?:\b(?:o que (?:e|sao|faz|come)|quem e|sobre|fala d[eoa]s?|como (?:e|funciona|vive|nasce)|curiosidades? (?:d[eoa]s?|sobre)|quantos anos vive|por que|onde vive)) (?:um |uma |o |a |os |as )?([a-z0-9 -]{3,40})$/.exec(t); if (!x) return null;
+  const w = x[1].split(' '); for (let n = Math.min(3, w.length); n > 0; n--) { const q = w.slice(0, n).join(' '); if (n === 1 && VAGAS.has(q)) return null; const o = moldeDaFala(q); if (o) return o; } return null;
+}
 export function formaDaFala(frase) { const t = limpar(frase).replace(/,/g, ' '); return t && !TRISTE.test(t) ? DIZ.find(([, r]) => r.test(t))?.[0] || '' : ''; }
 const EMOJI = Object.fromEntries(Object.entries({ pizza: '🍕', pao: '🍞🥖🥐🥯', cafe: '☕🍵', hamburguer: '🍔🥪', frango: '🍗', carne: '🥩🍖', macarrao: '🍝🍜', arroz: '🍚🍙🍛', maca: '🍎🍏', banana: '🍌', tomate: '🍅', limao: '🍋🍊', queijo: '🧀', sorvete: '🍦🍨🍧', ovo: '🥚', frigideira: '🍳', pipoca: '🍿', milho: '🌽', cenouras: '🥕', bolo: '🎂🍰🧁', panela: '🍲🥘', tigela: '🥣', faca: '🔪', copo: '🥛🥤🧃', garrafa: '🍾', prato: '🍽', sal: '🧂', barra: '🍫🧈', colher: '🥄', porta: '🚪', janela: '🪟', sofa: '🛋', cama: '🛏🛌', chuveiro: '🚿', torneira: '🚰', vassoura: '🧹', lavadora: '🧺', camera: '📷📹📸', roteador: '📶🛜', celular: '📱', notebook: '💻🖥', lixeira: '🗑', cadeado: '🔒🔓🔐', aviao: '✈🛫🛬', carro: '🚗🚙🚕', onibus: '🚌🚍', bicicleta: '🚲🚴', mala: '🧳', praia: '🏖⛱', montanha: '⛰🏔🗻', arvore: '🌳🌲', flor: '🌸🌷🌹🌻🌼🌺', guardachuva: '☂☔🌂', neve: '❄🌨☃', lua: '🌙🌛🌜', arcoiris: '🌈', sol: '☀🌞', nuvem: '☁⛅', chuva: '🌧', raio: '⚡🌩', violao: '🎸', nota: '🎵🎶🎼', bola: '⚽', livro: '📖📚📕', foguete: '🚀', planeta: '🪐', globo: '🌍🌎🌏', presente: '🎁', balao: '🎈🎉🎊', taca: '🏆', gato: '🐱🐈😺', cachorro: '🐶🐕', passaro: '🐦🕊', peixe: '🐟🐠🎣', martelo: '🔨', chavefenda: '🪛', chave: '🔧', escada: '🪜', balde: '🪣', parafuso: '🔩', lampada: '💡', tomada: '🔌', relogio: '⏰⏱⏲', termometro: '🌡', gota: '💧', fogo: '🔥', coracao: '❤💖💕', alerta: '⚠', casa: '🏠🏡', tv: '📺' }).flatMap(([f, l]) => [...l].map((e) => [e, f])));
 const doEmoji = (t) => [...t].map((e) => (Object.hasOwn(EMOJI, e) ? EMOJI[e] : '')).find(Boolean) || '';
@@ -25,10 +33,11 @@ const texto = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').repla
 /** Devolve a cena limpa ou null. */
 export function validarCena(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.passos)) return null;
+  const meus = new Map((Array.isArray(c.objetos) ? c.objetos.slice(0, 10) : []).map(validarObjeto).filter(Boolean).map((o) => [limpar(o.nome), o])); // objetos que a IA montou para esta explicação
   const passos = c.passos.slice(0, 20).map((p) => {
     const fala = texto(p?.fala, 320); if (!fala) return null;
     const m = Number(p.minutos), icone = /\p{Extended_Pictographic}/u.test(String(p.icone || '')) ? String(p.icone).replace(/[\p{L}\p{N}<>&"'\s]/gu, '').slice(0, 12) : '';
-    const forma = FORMAS.includes(p.forma) ? p.forma : formaDaFala(texto(p.forma, 30)) || doEmoji(icone) || (icone ? '' : formaDaFala(p.texto)); // a IA às vezes escreve "maçã" ou manda só o emoji
+    const forma = p.forma && typeof p.forma === 'object' ? validarObjeto(p.forma) : meus.get(limpar(String(p.forma || ''))) || (FORMAS.includes(p.forma) ? p.forma : null) || moldeDaFala(texto(p.forma, 60)) || formaDaFala(texto(p.forma, 30)) || doEmoji(icone) || (icone ? '' : formaDaFala(p.texto)); // a IA às vezes escreve "maçã" ou manda só o emoji
     return { fala, texto: texto(p.texto, 60) || fala.slice(0, 60), ...(forma ? { forma } : {}), ...(icone ? { icone } : {}), ...(m >= 0.25 && m <= 720 ? { minutos: m } : {}), ...(p.segue === true ? { segue: true } : {}) };
   }).filter(Boolean);
   return passos.length ? { titulo: texto(c.titulo, 60) || 'Passo a passo', passos } : null;
@@ -37,6 +46,7 @@ export function validarCena(c) {
 export const resumoCena = (c) => `${c.titulo}. ${c.passos.map((p, i) => `${i + 1}. ${p.fala}`).join(' ')}`.slice(0, 3500);
 
 const p = (forma, texto_, fala, extra = {}) => ({ forma, texto: texto_, fala, ...extra }), s = { segue: true };
+const vulcao = (fase) => deMolde({ nome: 'vulcao', molde: 'ciencia', m: { tipo: 'vulcao', fase } }), ciencia = (tipo, m = {}) => deMolde({ nome: tipo, molde: 'ciencia', m: { tipo, ...m } });
 const DE_COR = [
   { nomes: ['bolo de cenoura'], titulo: 'Bolo de cenoura', passos: [
     p('bolo', 'Bolo de cenoura', 'Bolo de cenoura com cobertura de chocolate. Leva uns 15 minutos de preparo e 40 de forno. Separe os ingredientes comigo.', s),
@@ -247,6 +257,37 @@ const EXPLICO = [
     p('lua', 'Nova e crescente', 'Na lua nova, o lado iluminado está virado para longe de nós. Nos dias seguintes aparece uma fatia, que cresce: é a crescente.', s),
     p('planeta', 'Cheia e minguante', 'Na lua cheia, vemos a metade iluminada inteira. Depois ela diminui, na minguante, até sumir e recomeçar.', s),
     p('lua', 'E a sombra da Terra?', 'A sombra da Terra não causa as fases. Quando ela cobre a Lua, é outra coisa: um eclipse.'),
+  ] },
+  { pede: /^(me )?(explica )?(como (funciona|e|acontece|nasce|se forma|entra em erupcao) (um |o )?|(o )?que e (um |o )?|por ?que (um |o )?)vulc(ao|oes)( entra em erupcao| explode)?$/, titulo: 'Como funciona um vulcão', passos: [
+    p(vulcao(0), 'Um vulcão', 'Um vulcão é uma abertura na crosta da Terra. Por fora, parece uma montanha.', s),
+    p(vulcao(1), 'O magma embaixo', 'Bem fundo, o calor derrete parte da rocha. Essa rocha derretida é o magma, e ela se junta numa câmara.', s),
+    p(vulcao(2), 'A pressão sobe', 'O magma é mais leve que a rocha em volta e traz gases dissolvidos. Ele vai subindo pela chaminé, e a pressão aumenta.', s),
+    p(vulcao(3), 'A erupção', 'Quando a pressão vence, ele sai pelo topo. Do lado de fora, o magma passa a se chamar lava, e saem também gases e cinzas.', s),
+    p(vulcao(0), 'A montanha cresce', 'A lava esfria e vira rocha. Camada sobre camada, é assim que muitos vulcões ficam altos.'),
+  ] },
+  { pede: /^(me )?(explica )?((o )?que e (um |o )?|como (e|funciona) (um |o )?|do que e feito (um |o )?)atomos?$/, titulo: 'O que é um átomo', passos: [
+    p('átomo', 'A menor parte', 'O átomo é o tijolinho da matéria. Tudo em volta de você é feito deles.', s),
+    p(ciencia('atomo', { eletrons: 1 }), 'O núcleo no meio', 'No meio fica o núcleo, com prótons e nêutrons. Quase todo o peso do átomo está ali.', s),
+    p(ciencia('atomo', { eletrons: 4 }), 'Os elétrons em volta', 'Em volta ficam os elétrons, bem mais leves. O desenho mostra caminhos certinhos, mas na verdade eles ocupam uma espécie de nuvem.', s),
+    p('molécula de água', 'Juntos, viram moléculas', 'Átomos se ligam e formam moléculas. A da água tem um oxigênio e dois hidrogênios.'),
+  ] },
+  { pede: /^(me )?(explica )?((o )?que e (um |o )?|como (acontece|funciona|e|se forma) (um |o )?)eclipse( solar| do sol)?$/, titulo: 'Como acontece um eclipse do Sol', passos: [
+    p('sistema solar', 'Tudo se move', 'A Terra gira em volta do Sol, e a Lua gira em volta da Terra.', s),
+    p('eclipse', 'Os três em linha', 'Às vezes a Lua passa bem entre o Sol e a Terra. Aí a sombra dela cai num pedaço da Terra.', s),
+    p('sol', 'O dia escurece', 'Quem está nessa sombra vê o Sol coberto por alguns minutos.', s),
+    p('óculos', 'Cuidado com os olhos', 'Nunca olhe direto para o Sol, nem com óculos escuros comuns. Só com óculos próprios para eclipse.'),
+  ] },
+  { pede: /^(me )?(explica )?((o )?que e (o |um )?|como (e|funciona) (o |um )?)dna$/, titulo: 'O que é o DNA', passos: [
+    p('célula', 'Dentro da célula', 'Seu corpo é feito de células. Em quase todas existe um núcleo, e é lá que fica a maior parte do DNA.', s),
+    p('DNA', 'Uma escada torcida', 'O DNA parece uma escada torcida. Os degraus são pares de quatro peças, chamadas A, T, C e G.', s),
+    p(ciencia('dna', { giros: 1 }), 'A receita do corpo', 'A ordem dessas peças é uma receita: diz como fazer as proteínas, que fazem o corpo funcionar.', s),
+    p('pessoa', 'Vem dos pais', 'Metade do seu DNA veio da mãe e metade do pai. Por isso a gente se parece com a família.'),
+  ] },
+  { pede: /^(me )?(explica )?((o )?que e (um |o )?|como (funciona|e) (um |o )?|por ?que (um |o )?)(ima|imas)( gruda| atrai)?$/, titulo: 'Como funciona um ímã', passos: [
+    p('ímã', 'Dois polos', 'Todo ímã tem dois lados, o polo norte e o polo sul.', s),
+    p(ciencia('atomo', { eletrons: 2 }), 'Ímãs pequenininhos', 'Em certos metais, cada átomo age como um imãzinho. Quando a maioria aponta para o mesmo lado, a força se soma.', s),
+    p('ímã', 'Opostos se atraem', 'Norte com sul se puxam. Norte com norte se empurram. Se você quebrar um ímã, cada pedaço continua com os dois polos.', s),
+    p('globo', 'A Terra também é um', 'A Terra tem um campo magnético, como um ímã enorme. É por isso que a bússola aponta para o norte.'),
   ] },
 ];
 export const SEI_DE_COR = DE_COR.map((c) => c.titulo.toLowerCase());

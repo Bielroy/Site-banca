@@ -103,3 +103,4 @@ body.emcena #jarvis{grid-template-rows:minmax(0,1fr) auto;place-items:stretch}bo
 .lefrase{font-size:22px;line-height:1.3;font-weight:650;margin:14px 0 18px;text-wrap:balance}#lequem .medida i{transition:width .1s linear}
 label>textarea{padding:12px 14px;resize:vertical}
 .escondido{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}label.bt{display:flex;align-items:center;justify-content:center}
+.papel{display:block;width:100%;height:min(300px,38dvh);border-radius:16px;background:var(--parede2);touch-action:none;cursor:crosshair}#esboco .palquinho canvas{display:block;width:100%;height:min(210px,28dvh)}

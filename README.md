@@ -25,6 +25,8 @@ Seu Jarvis de casa, que aprende os costumes e sugere rotinas: aparelhos, convers
 
 Memória, documentos, lembretes e janela de contexto: [docs/MEMORIA.md](docs/MEMORIA.md).
 
+Formas moldadas na hora: [docs/FORMAS.md](docs/FORMAS.md).
+
 ## Código aberto
 
 Licença MIT (arquivo `LICENSE`). Contribuições são bem-vindas. Nunca envie o seu `.env`, a pasta `dados/` nem fotos ou gravações da sua casa. Achou uma falha de segurança? Avise em particular (Security → Report a vulnerability) antes de abrir uma issue.

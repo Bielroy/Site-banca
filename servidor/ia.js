@@ -92,14 +92,14 @@ export function criarIA({ db, env = process.env, url, urlGemini, agora = () => n
     return { ordem: l, falta: l.length ? null : claude === 'sem_chave' && (!fora || PAUSAS.includes(fora)) ? (casa ? 'privado' : fora) : claude };
   }
   /** Uma chamada ao Gemini. A última conferência é aqui, com os nomes do banco: se algo da casa chegou até este ponto, não sai. */
-  async function geral({ pessoa, ag, frase, antes = [], ferramentas = [], volta = [], sinal = null }) {
+  async function geral({ pessoa, ag, frase, antes = [], ferramentas = [], volta = [], sinal = null, montar = false }) {
     const fora = semGemini(pessoa); if (fora) throw Object.assign(new Error('Gemini fora.'), { code: `gemini_${fora}` }); if ([frase, ...antes.map((t) => t.eu)].some(daCasa)) throw Object.assign(new Error('Tem dado da casa.'), { code: 'gemini_barrado' });
     const system = `Você é uma assistente de voz. Fale português do Brasil, curto e natural, como numa conversa em voz alta: uma ou duas frases, sem listas nem símbolos.
 Seu papel: ${ag.id === 'casa' ? 'responder perguntas gerais' : ag.faz}. Jeito: ${ag.jeito}.
 Você não mexe em nada e não pesquisa na internet: nunca diga que fez algo. Se a resposta depender de um fato recente, diga que pode estar desatualizada. Não peça dados pessoais. Não dê conselho médico.${ferramentas.length ? '\nPara receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se envolver eletricidade, gás ou altura, o primeiro passo é o cuidado; se for perigoso para quem não é do ramo, diga para chamar um profissional.' : ''}`;
-    const messages = [...antes.flatMap((t) => [{ role: 'user', content: t.eu }, { role: 'assistant', content: t.ela }]), { role: 'user', content: frase }, ...volta], dificil = complexa(frase), l = fila(dificil); let ultima = null;
+    const messages = [...antes.flatMap((t) => [{ role: 'user', content: t.eu }, { role: 'assistant', content: t.ela }]), { role: 'user', content: frase }, ...volta], dificil = montar || complexa(frase), l = fila(dificil); let ultima = null;
     for (const [i, modelo] of l.slice(0, 2).entries()) try { // o segundo só entra se o primeiro RECUSOU na hora (404, 429, 5xx). Numa pergunta curta, também se demorou
-      const pensar = [RAPIDO, FORTE].includes(modelo) && !dificil ? 'minimal' : 'low', d = await sair({ provedor: 'gemini', modelo, rotulo: `gemini:${modelo}`, pessoa, agente: ag.id === 'casa' ? 'jarvis' : `jarvis:${ag.id}`, prazo: dificil ? PRAZO_DIFICIL : PRAZO_SIMPLES, sinal, corpo: { max_tokens: dificil ? 3500 : 1500, pensar, system, messages, ...(ferramentas.length ? { tools: ferramentas } : {}) } }); modelos.delete(modelo); return d;
+      const pensar = [RAPIDO, FORTE].includes(modelo) && !dificil ? 'minimal' : 'low', d = await sair({ provedor: 'gemini', modelo, rotulo: `gemini:${modelo}`, pessoa, agente: ag.id === 'casa' ? 'jarvis' : `jarvis:${ag.id}`, prazo: dificil ? PRAZO_DIFICIL : PRAZO_SIMPLES, sinal, corpo: { max_tokens: dificil ? 3500 : 1500, pensar, system: montar ? 'Você monta objetos com peças simples. Responda só usando montar_forma, com um objeto fácil de reconhecer.' : system, messages, ...(ferramentas.length ? { tools: ferramentas } : {}) } }); modelos.delete(modelo); return d;
     } catch (e) { ultima = e; descansar(modelo, e); if (i || !['modelo', 'pausa', 'fora', ...(dificil ? [] : ['demorou'])].includes(motivoDe(e))) throw e; }
     throw ultima || Object.assign(new Error('Gemini em pausa.'), { code: 'gemini_pausa' });
   }
