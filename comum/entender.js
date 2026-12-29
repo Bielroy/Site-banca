@@ -121,6 +121,8 @@ export function rotinaDaFrase(frase, rotinas = []) { const t = limpar(frase); re
  * ctx: { ultimo: id do último aparelho, ultimaAcao, estados: {id: estado}, rotinas: [{id,nome,frase}], pendente: frase sugerida }
  * Devolve { tipo: 'comando'|'pergunta'|'consulta'|'rotina'|'agendar'|'midia'|'nada'|'nao_entendi', ... }
  */
+// Energia que não é a da conta de luz daqui.
+const ENERGIA_DO_MUNDO = /\benergia (escura|cinetica|potencial|eolica|solar|nuclear|termica|mecanica|quimica|geotermica|limpa|renovavel|do sol|do vento)\b|^(o que (e|sao)|como (funcionam?|(e|sao) (gerad|produzid|feit)\w*|a|as|uma?)|(qual|quais) (e )?as? diferencas?) (?!.*\b(gast\w+|consum\w+|kwh|conta|aqui|casa|meu|minha)\b).*\benergias?\b/;
 export function entender(frase, aparelhos, ctx = {}) {
   let t = limpar(frase).replace(/^(ei |oi |ola |ok |hey )?(jarvis|central|casa)\b[ ,]*/, '').replace(/\b(por favor|pra mim|para mim|ai)\b/g, '').replace(/\s+/g, ' ').trim();
   if (!t) return { tipo: 'nao_entendi' };
@@ -153,7 +155,7 @@ export function entender(frase, aparelhos, ctx = {}) {
 
   // Consultas
   if (!depois && /\b(aprendeu|aprendendo|percebeu|habitos?|costumes?|sugestao|sugestoes|padrao da casa|padroes)\b/.test(t)) return { tipo: 'consulta', sobre: 'habitos' };
-  if (/\b(luz|energia|conta|gast\w+|consum\w+|kwh)\b/.test(t) && /\b(gast\w+|consum\w+|energia|kwh|quanto)\b/.test(t)) {
+  if (/\b(luz|energia|conta|gast\w+|consum\w+|kwh)\b/.test(t) && /\b(gast\w+|consum\w+|energia|kwh|quanto)\b/.test(t) && !ENERGIA_DO_MUNDO.test(t)) {
     const { tipo } = acharAparelhos(t.replace(/\b(de|a|com) (luz|energia)\b/g, ''), aparelhos, {});
     return { tipo: 'consulta', sobre: 'energia', filtro: tipo || null, periodo: /\bhoje\b/.test(t) ? 'hoje' : /semana/.test(t) ? 'semana' : 'mes' };
   }

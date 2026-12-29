@@ -12,7 +12,7 @@ import { agente, cara, chamado, listaAgentes, escolherAgente, porAssunto, soTrad
 import { perguntaTempo, responderTempo, perguntaCeu, responderCeu } from '../comum/clima.js';
 import { FONTE, partirCidade } from './clima.js';
 import { conta } from '../comum/conta.js';
-import { perguntaMundo, parecePergunta, querSaber } from '../comum/pergunta.js';
+import { perguntaMundo, parecePergunta, querSaber, perguntaDeSaber } from '../comum/pergunta.js';
 import { cruzamento, cruzar, pedeOpiniao, USA_TEMPO } from '../comum/cruzar.js';
 import { adivinhar } from '../comum/semelhanca.js';
 import { INTENCOES } from '../comum/exemplos.js';
@@ -66,7 +66,7 @@ export function semTela(r) {
   const t = r.texto.replace('Toque para abrir.', 'Para tocar, peça com a central aberta.'), faltam = (r.opcoes || []).filter((o) => !t.includes(o)); return faltam.length ? `${t} ${faltam.join(', ou ')}?` : t;
 }
 
-export function criarAssistente({ db, receitas: livrosDeReceita, formas, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, saber, cerebro, estudo, afazeres, sentido, testarRede = null, habitos = null, env = process.env, registro = criarRegistro() }) {
+export function criarAssistente({ db, cotidiano, receitas: livrosDeReceita, formas, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, saber, cerebro, estudo, afazeres, sentido, testarRede = null, habitos = null, env = process.env, registro = criarRegistro() }) {
   const nome = () => db.ajuste('nome', 'Jarvis');
 
   function fraseEnergia(filtro, periodo) {
@@ -283,7 +283,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
   const brincar = (x, ultima) => { const l = x.respostas.filter((r) => r !== ultima); return l[Math.floor(Math.random() * l.length)] || x.respostas[0]; };
   /** Este palpite é mesmo coisa daqui, ou uma pergunta geral que só lembra algo da base ("quantos graus ferve a água" não é o tempo)? */
   function daBase(frase, p) {
-    if (!p.id || perguntaMundo(frase)) return false; if (p.id === 'receitas' && /\breceitas? (de|do|da|com|para|pra)\b/.test(limpar(frase))) return false; if (/^receita\./.test(p.id)) return p.nota >= 0.6 && { 'receita.bolo': /ceno/, 'receita.brigadeiro': /briga/, 'receita.omelete': /omel/ }[p.id].test(limpar(frase)); // "bolo de fubá" não é o de cenoura
+    if (!p.id || perguntaMundo(frase) || (perguntaDeSaber(frase) && !/^receita/.test(p.id))) return false; if (p.id === 'receitas' && /\breceitas? (de|do|da|com|para|pra)\b/.test(limpar(frase))) return false; if (/^receita\./.test(p.id)) return p.nota >= 0.6 && { 'receita.bolo': /ceno/, 'receita.brigadeiro': /briga/, 'receita.omelete': /omel/ }[p.id].test(limpar(frase)); // "bolo de fubá" não é o de cenoura
     if (INTENCOES[p.id].mexe && INTENCOES[p.id].tipo !== 'camera' && /^(por ?que|de onde|o que|oque|como|qual|quais|quem|quantos|quantas) /.test(limpar(frase))) return false; // "o que causa o vento" não é "pausa"
     if (p.nota >= 0.65) return true; return !/^(por ?que|de onde|o que|oque|como|qual|quais|quem|quantos|quantas|quanto|quando|onde|em que|(me )?(fala|conta|diz|explica|ensina|escreve|canta|faz)) /.test(limpar(frase));
   }
@@ -398,11 +398,12 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       const n = traduz ? null : conta(frase) || (contaDaCasa(frase) && { texto: contaDaCasa(frase) }); if (n) { solta(); return fecha({ texto: n.texto }); }
       if (!traduz && !palpite) { const lembrada = await afazeres.recordar(pessoa.id, dita()); if (lembrada) { solta(); return fecha({ texto: lembrada }); } if (CITA.test(limpar(dita()))) { const x = await doDocumento(true); if (x) { solta(); return fecha(x); } } }
 
-      const cr = traduz ? null : cruzamento(frase); if (cr) { solta(); return fecha(await cruza(pessoa, cr, frase, aps, rot)); }
+      const cr = traduz ? null : cruzamento(frase); if (cr) { solta(); const x = await cruza(pessoa, cr, frase, aps, rot), geral = /^Ainda não tenho consumo/.test(x?.texto || '') && !outraVez ? await cotidiano?.achar(dita()) : null; return fecha(geral ? { texto: geral.texto, ag: agente(PADRAO), via: 'cotidiano' } : x); } // sem consumo medido, a dica geral vale mais que "ainda não sei"
       const q = perguntaTempo(frase.replace(/,? (?:se eu (?:for )?sair|pra sair|quando eu sair)(?: agora| hoje)?(?=[?.!]*$)/i, ''), { recente: Date.now() - (c.tempo || 0) < 600000 }), r = q && !soTraduz(frase) && !aps.some((a) => q.lugar && limpar(a.comodo) === q.lugar) && fixo()?.id !== 'tradutor' ? await tempo(pessoa, q, c) : null; if (r) { solta(); return fecha(r); }
       const deCor = acharCena(frase); if (deCor) { solta(); return fecha({ texto: `${deCor.titulo}. Vamos lá.`, cena: deCor, ag: agente('cozinha') }, resumoCena(deCor)); }
       const doTexto = (traduz || fixo()) && fixo()?.id !== 'cozinha' ? null : livrosDeReceita.falar(palpite ? frase : dita()), comum = doTexto?.longe && !ia.rota({ pessoa, frase: crua, ag: agente('cozinha') }).falta, livro = comum ? { texto: 'Nos livros eu tenho estas. Ou faço a tradicional com a IA.', opcoes: [...doTexto.opcoes.slice(0, 3), `Receita de ${doTexto.nome} tradicional`] } : doTexto, doLivro = livro?.cena ? { texto: `${livro.cena.titulo}. Vamos lá.`, cena: livro.cena, ag: agente('cozinha') } : null; if (doLivro) { solta(); return fecha(lembro() || doLivro, resumoCena(livro.cena)); }
       const pronta = traduz || palpite ? null : daCasaToda(dita()); if (pronta) { solta(); return fecha(lembro() || { texto: pronta }); } // cozinha, limpeza e conserto: já sei, sem internet. O que a pessoa ensinou vem antes
+      const doDia = traduz || palpite || outraVez || fixo() ? null : await cotidiano?.achar(dita()); if (doDia && !saber.recusada(pessoa.id, doDia.texto)) { solta(); const m = lembro() || await outroJeito(); if (m) return fecha(m); c.geral = { frase: dita(), em: Date.now(), texto: doDia.texto, id: null, estudo: doDia.texto }; return fecha({ texto: doDia.texto, ag: agente(PADRAO), via: 'cotidiano' }); } // perguntas do dia a dia, já revisadas: sem internet e sem IA
       if (livro?.nao && ia.rota({ pessoa, frase: crua, ag: agente('cozinha') }).falta) { solta(); return fecha({ via: 'nada', texto: `Essa receita eu não tenho, e a IA não está disponível agora. Tenho ${livrosDeReceita.total()} nos livros: diga, por exemplo, "receita com frango" ou "receita japonesa".`, sugestoes: ['Receita com frango', 'Receita japonesa', 'Receita do Nordeste'], links: [linkDeBusca(dita())], humor: 'duvida', ag: agente('cozinha'), passageiro: true }); }
       if (livro && !livro.nao) { solta(); c.opcoes = livro.opcoes; return fecha({ texto: livro.texto, opcoes: livro.opcoes, ag: agente('cozinha'), passageiro: true }); }
       // Pergunta sobre o mundo: o que já guardei, a Wikipédia e, por último, a IA. A ordem é a mesma com ou sem chave.

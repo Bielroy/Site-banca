@@ -28,6 +28,7 @@ Memória, documentos, lembretes e janela de contexto: [docs/MEMORIA.md](docs/MEM
 Formas moldadas na hora: [docs/FORMAS.md](docs/FORMAS.md).
 
 Receitas: [docs/RECEITAS.md](docs/RECEITAS.md). As de `livros/brasil.json` têm condição própria: só uso sem fins lucrativos, com a fonte ([livros/LEIAME.md](livros/LEIAME.md)).
+- [Perguntas do dia a dia, sem IA](docs/CONVERSAS.md)
 
 ## Código aberto
 

@@ -16,7 +16,7 @@ export class Celular {
   usar(d, origin, sinais = 5) { const cd = this.cd('webauthn.get', d.desafio, origin), ad = this.ad(d.rpId, false, sinais); return { id: u(this.cred), response: { clientDataJSON: u(cd), authenticatorData: u(ad), signature: u(crypto.sign('sha256', Buffer.concat([ad, crypto.createHash('sha256').update(cd).digest()]), this.k.privateKey)) } }; }
 }
 export async function montar(opc = {}) {
-  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-')), c = criarCentral({ pasta, passo: 20, opcPesquisa: { url: 'http://127.0.0.1:1/w' } /* teste nunca fala com a Wikipédia de verdade */, ...opc, testarRede: async () => true, env: { ORIGEM: 'http://localhost:8787', SENTIDO: 'nao', VOZ_LOCAL: 'nao', ...(opc.env || {}) } });
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-')), c = criarCentral({ pasta, passo: 20, opcPesquisa: { url: 'http://127.0.0.1:1/w' } /* teste nunca fala com a Wikipédia de verdade */, ...opc, testarRede: async () => true, env: { ORIGEM: 'http://localhost:8787', SENTIDO: 'nao', PERGUNTAS_PRONTAS: 'nao' /* os testes da IA usam perguntas que ela já sabe */, VOZ_LOCAL: 'nao', ...(opc.env || {}) } });
   const porta = await c.subir(0), base = `http://127.0.0.1:${porta}`;
   const cliente = () => {
     let ck = ''; const cel = new Celular();

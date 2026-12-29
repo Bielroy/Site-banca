@@ -31,10 +31,14 @@ export function perto(a, b) { if (!a || !b || a.length !== b.length) return 0; l
 
 // O modelo acha "quando nasceu" e "quando morreu" quase iguais. Estas travas não deixam trocar uma pela outra.
 const OPOSTOS = [['nasc', 'morr|falec'], ['maior|maximo', 'menor|minimo'], ['mais', 'menos'], ['primeir', 'ultim'], ['antes', 'depois'], ['aument|sob', 'diminu|abaix|desc|baix'], ['lig|acend', 'deslig|apag'], ['abr', 'fech'], ['comec|inici', 'termin|acab'], ['quente|calor', 'frio|gelad'], ['norte', 'sul'], ['leste', 'oeste'], ['melhor', 'pior'], ['homem|menino|macho', 'mulher|menina|femea'], ['fazer|preparar', 'tirar|limpar|remover'], ['compr', 'vend'], ['entr', 'sai'], ['pai', 'mae'], ['rapid', 'lent|devagar'], ['sem', 'com']], CLASSE = [['quem', /\bquem\b/], ['quando', /\b(quando|que dia|que ano|que data|em que ano)\b/], ['onde', /\b(onde|aonde|em que (pais|cidade|lugar|estado))\b/], ['quanto', /\b(quant\w+|que horas|distancia|altura|peso)\b/], ['porque', /\b(por ?que|porque|motivo|razao|causa|o que faz)\b/], ['como', /\bcomo\b/]];
+/** Uma pede o contrário da outra (maior e menor, ligar e desligar), outro tipo de resposta (quando e onde) ou outro número? */
+export function contradiz(a, b) {
+  const x = limpar(a), y = limpar(b), nums = (t) => (t.match(/\d+(?:[.,]\d+)?/g) || []).sort().join('|'), nega = (t) => /\b(nao|nunca|jamais|nem)\b/.test(t); if (nums(x) !== nums(y) || nega(x) !== nega(y)) return true;
+  for (const [p, q] of OPOSTOS) { const P = new RegExp(`\\b(?:${p})`), Q = new RegExp(`\\b(?:${q})`); if ((P.test(x) && !Q.test(x) && Q.test(y) && !P.test(y)) || (Q.test(x) && !P.test(x) && P.test(y) && !Q.test(y))) return true; }
+  const ca = CLASSE.find(([, r]) => r.test(x))?.[0], cb = CLASSE.find(([, r]) => r.test(y))?.[0]; return !!(ca && cb && ca !== cb);
+}
 export function mesmoSentido(a, b, nota) {
-  const x = limpar(a), y = limpar(b), nums = (t) => (t.match(/\d+(?:[.,]\d+)?/g) || []).sort().join('|'), nega = (t) => /\b(nao|nunca|jamais|nem)\b/.test(t); if (nums(x) !== nums(y) || nega(x) !== nega(y)) return false;
-  for (const [p, q] of OPOSTOS) { const P = new RegExp(`\\b(?:${p})`), Q = new RegExp(`\\b(?:${q})`); if ((P.test(x) && !Q.test(x) && Q.test(y) && !P.test(y)) || (Q.test(x) && !P.test(x) && P.test(y) && !Q.test(y))) return false; }
-  const ca = CLASSE.find(([, r]) => r.test(x))?.[0], cb = CLASSE.find(([, r]) => r.test(y))?.[0]; if (ca && cb && ca !== cb) return false; if (nota < 0.84) return false;
+  if (nota < 0.84 || contradiz(a, b)) return false; const x = limpar(a), y = limpar(b);
   const fortes = (t) => new Set(t.replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => w.length > 3 && !/^(qual|quais|quem|quando|onde|quanto\w*|quanta\w*|como|porque|para|sobre|voce|posso|pode|fazer|faco|tempo|minutos|horas|jeito|lugar|coisa|esse|essa|esta|isso|colocar|leva|fica|existe\w*|mundo)$/.test(w)).map((w) => w.slice(0, 5))), f = fortes(x), g = fortes(y), menor = f.size <= g.size ? f : g, outro = menor === f ? g : f; const soF = [...f].filter((w) => !g.has(w)), soG = [...g].filter((w) => !f.has(w)); if (soF.length === 1 && soG.length === 1) return false; // "rio mais longo" e "rio mais largo": a frase é a mesma, a pergunta não
   if (nota >= 0.93) return true; /* na faixa do meio, as palavras fortes têm de bater */ return menor.size > 0 && [...menor].every((w) => outro.has(w));
 }

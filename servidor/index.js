@@ -26,6 +26,7 @@ import { criarVozLocal } from './voz-local.js';
 import { criarAoVivo } from './aovivo.js';
 import { criarFormas } from './formas.js';
 import { criarReceitas } from './receitas.js';
+import { criarCotidiano } from './cotidiano.js';
 import { validarObjeto } from '../comum/pecas.js';
 import { limpar } from '../comum/entender.js';
 import { criarGuardados } from './guardados.js';
@@ -68,7 +69,7 @@ export function criarCentral({ pasta, env = process.env, demo = false, urlIA, ur
   casa = criarCasa({ db, cofre, cameras, projecao, habitos, demo, passo, prazoFila, registro }); habitos.usar(casa);
   const conversas = criarConversas({ db, cofre, registro }), tarefas = criarTarefas({ db, cofre, registro }), clima = criarClima({ db, registro, ...opcClima }), frases = criarFrases({ db, cofre, registro }), sentido = criarSentido({ env, registro }), lembradas = criarLembradas({ db, cofre, registro, sentido }), pesquisa = criarPesquisa({ db, env, registro, ...opcPesquisa }), saber = criarSaber({ db, cofre, registro }), cerebro = criarCerebro({ env, registro });
   const aovivo = criarAoVivo(), guardados = criarGuardados({ db, cofre, registro }), documentos = criarDocumentos({ guardados, sentido, cerebro, registro }), lembretes = criarLembretes({ guardados, avisar: aovivo.avisar, env, registro, ...opcLembretes }), formas = criarFormas({ guardados, registro, sentido }), afazeres = criarAfazeres({ db, guardados, lembretes, sentido, documentos, casa, clima, ouvindo: aovivo.alguem });
-  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, receitas: criarReceitas({ registro }), formas, afazeres, sentido, testarRede, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
+  const estudo = criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, registro, daCasa: (f) => ia.daCasa(f), podeSair: (p) => pode(p, 'internet') && db.ajuste('internet', true) }), assistente = criarAssistente({ db, cotidiano: env.PERGUNTAS_PRONTAS === 'nao' ? null : criarCotidiano({ sentido }), receitas: criarReceitas({ registro }), formas, afazeres, sentido, testarRede, saber, cerebro, estudo, casa, conversas, tarefas, clima, ia, frases, lembradas, pesquisa, habitos, env, registro });
   const quem = criarQuem({ db, cofre, pessoaDe: contas.pessoa, registro }); // só as rotas /api/quem usam: nada que decide acesso recebe isto
   const vozLocal = criarVozLocal({ env, registro, ...opcVozLocal });
   const voz = criarVoz({ db, cofre, pasta, aparelhos: () => casa.todos().map((a) => a.nome), env, base: urlVoz, registro, local: vozLocal }), usaVoz = (p) => voz.ligada() && pode(p, 'voz_paga');
