@@ -34,13 +34,13 @@ const texto = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').repla
 export function validarCena(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.passos)) return null;
   const meus = new Map((Array.isArray(c.objetos) ? c.objetos.slice(0, 10) : []).map(validarObjeto).filter(Boolean).map((o) => [limpar(o.nome), o])); // objetos que a IA montou para esta explicação
-  const passos = c.passos.slice(0, 20).map((p) => {
+  const passos = c.passos.slice(0, 40).map((p) => {
     const fala = texto(p?.fala, 320); if (!fala) return null;
     const m = Number(p.minutos), icone = /\p{Extended_Pictographic}/u.test(String(p.icone || '')) ? String(p.icone).replace(/[\p{L}\p{N}<>&"'\s]/gu, '').slice(0, 12) : '';
     const forma = p.forma && typeof p.forma === 'object' ? validarObjeto(p.forma) : meus.get(limpar(String(p.forma || ''))) || (FORMAS.includes(p.forma) ? p.forma : null) || moldeDaFala(texto(p.forma, 60)) || formaDaFala(texto(p.forma, 30)) || doEmoji(icone) || (icone ? '' : formaDaFala(p.texto)); // a IA às vezes escreve "maçã" ou manda só o emoji
     return { fala, texto: texto(p.texto, 60) || fala.slice(0, 60), ...(forma ? { forma } : {}), ...(icone ? { icone } : {}), ...(m >= 0.25 && m <= 720 ? { minutos: m } : {}), ...(p.segue === true ? { segue: true } : {}) };
   }).filter(Boolean);
-  return passos.length ? { titulo: texto(c.titulo, 60) || 'Passo a passo', passos } : null;
+  const fonte = texto(c.fonte, 140); return passos.length ? { titulo: texto(c.titulo, 60) || 'Passo a passo', passos, ...(fonte ? { fonte } : {}) } : null;
 }
 /** O que a IA lembra da cena nas próximas perguntas. */
 export const resumoCena = (c) => `${c.titulo}. ${c.passos.map((p, i) => `${i + 1}. ${p.fala}`).join(' ')}`.slice(0, 3500);

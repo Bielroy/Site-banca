@@ -23,11 +23,11 @@ test('IA: cena, frase aprendida, correção e anotações', async (t) => {
   await new Promise((r) => ia.listen(0, '127.0.0.1', r)); t.after(() => { ia.closeAllConnections(); ia.close(); });
   const m = await montar({ env: { ANTHROPIC_API_KEY: 'x' }, urlIA: `http://127.0.0.1:${ia.address().port}` }); t.after(m.fim); tv = m.ap('TV da sala', 'tv', 'Sala');
   const diz = async (f, q = m.dono) => (await q.post('/api/conversa', { frase: f })).d;
-  const c = await diz('receita de pudim'); assert.equal(c.cena.passos[0].forma, 'lata'); assert.equal(vezes, 1);
+  const c = await diz('receita de pudim tradicional'); assert.equal(c.cena.passos[0].forma, 'lata'); assert.equal(vezes, 1);
   await diz('bota o telão pra rodar'); assert.equal(vezes, 3); const r = await diz('bota o telão pra rodar'); assert.equal(vezes, 3, 'segunda vez não gasta IA'); assert.equal(r.resultados[0].status, 'confirmado');
   const leitura = await m.gente('leitura'); await diz('bota o telão pra rodar', leitura); assert.ok(vezes > 3, 'o jeito de falar é de cada pessoa'); assert.ok(!m.c.db.ajuste(`apelidos:${m.c.contas.listar().find((p) => p.papel === 'leitura').id}`, {})['bota o telao pra rodar'], 'pedido negado não vira apelido');
   await diz('acorda o telão da galera'); await diz('não'); const n = vezes; await diz('acorda o telão da galera'); assert.ok(vezes > n, 'corrigido, esquece');
-  assert.match((await diz('Lembra que meu volume de filme é 18')).texto, /Anotado/); assert.match((await diz('o que você lembra de mim?')).texto, /volume de filme é 18/); await diz('receita de pudim'); assert.match(vistos.at(-1).system, /volume de filme/);
+  assert.match((await diz('Lembra que meu volume de filme é 18')).texto, /Anotado/); assert.match((await diz('o que você lembra de mim?')).texto, /volume de filme é 18/); await diz('receita de pudim tradicional'); assert.match(vistos.at(-1).system, /volume de filme/);
   assert.match((await diz('lembra que minha senha é 123')).texto, /não guardo/); await diz('esquece tudo'); await diz('sim'); assert.match((await diz('o que você lembra de mim?')).texto, /ainda não/);
 });
 test('o que se fala vira objeto, menos em assunto triste ou de susto', () => {
