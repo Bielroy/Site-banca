@@ -13,6 +13,7 @@ const PEDE = /\b(receitas?|como (?:e que |que )?(?:se )?(?:eu )?(?:faz|faco|faze
 const COM = /\b(?:receitas?|o que (?:eu )?(?:faco|fazer|da pra fazer|posso fazer|preparo)|(?:algo|alguma coisa|prato|pratos) (?:pra fazer )?)\s?(?:para fazer |pra fazer )?(?:com|de quem tem|usando) (.{3,60})$/;
 const ONDE = { 'Japão': /\b(japones(?:a|as|es)?|japao)\b/, 'Centro-Oeste': /\b(centro[- ]oeste|goian[oa]s?|cerrado|pantanal)\b/, Nordeste: /\b(nordeste|nordestin[oa]s?)\b/, Norte: /\b(norte|amazonic[oa]s?|amazonia|paraense)\b/, Sudeste: /\b(sudeste|mineir[oa]s?)\b/, Sul: /\b(sul|sulistas?|gauch[oa]s?)\b/ }, BRASIL = /\b(brasileir[oa]s?|do brasil|nativ[oa]s?)\b/;
 const raiz = (w) => (w.length > 4 ? w.replace(/oes$/, 'ao').replace(/([aeiou])s$/, '$1') : w), fortes = (t) => limpar(t).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter((w) => w.length > 1 && !VAZIA.has(w)).map(raiz);
+const SOLTO = /^(?:(?:me )?(?:faz|faca|fazer|quero|queria|ensina|manda)(?: fazer)? (?:um |o )?|(?:um |o )?)(bolo (?:de )?[a-z]+)(?: pra mim| pra nos| por favor| ai)?$/;
 const NUM = { um: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, dez: 10, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, uma: 1 };
 /** O tempo de espera do passo, quando é um só e claro. */
 function minutos(t) { const x = [...limpar(t).matchAll(/\b(?:por|cerca de|durante|uns)(?: (?:cerca de|aproximadamente|uns|umas|mais))? (\d+|[a-z]+)(?: a \d+)? (minutos?|horas?)\b/g)].map((m) => (Number(m[1]) || NUM[m[1]] || 0) * (/^h/.test(m[2]) ? 60 : 1)).filter(Boolean); return x.length === 1 && x[0] <= 720 ? x[0] : 0; }
@@ -23,7 +24,7 @@ export function criarReceitas({ pasta = PASTA, registro } = {}) {
   let base = null, solta;
   function abrir() {
     clearTimeout(solta); solta = setTimeout(() => { base = null; }, 1200000); solta.unref?.(); if (base) return base; base = [];
-    for (const f of ['brasil.json', 'japao.json']) try { const { livro, receitas } = JSON.parse(fs.readFileSync(path.join(pasta, f), 'utf8')); for (const r of receitas) base.push({ ...r, livro, w: fortes(r.n), nomes: [r.n, ...(r.o ? r.o.split(';') : [])].map((n) => fortes(n)), tudo: new Set(fortes(`${r.n} ${r.d} ${r.i.filter((x) => !x.startsWith('## ')).join(' ')}`)) }); } catch (e) { registro?.falha('receitas', e); }
+    for (const f of ['caseiras.json', 'brasil.json', 'japao.json']) try { const { livro, receitas } = JSON.parse(fs.readFileSync(path.join(pasta, f), 'utf8')); for (const r of receitas) base.push({ ...r, livro, w: fortes(r.n), nomes: [r.n, ...(r.o ? r.o.split(';') : [])].map((n) => fortes(n)), tudo: new Set(fortes(`${r.n} ${r.d} ${r.i.filter((x) => !x.startsWith('## ')).join(' ')}`)) }); } catch (e) { registro?.falha('receitas', e); }
     return base;
   }
   const embaralha = (l) => { const x = [...l]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
@@ -42,7 +43,10 @@ export function criarReceitas({ pasta = PASTA, registro } = {}) {
     achar, cena, total: () => abrir().length,
     /** null = não é daqui. { cena } ou { texto, opcoes }. */
     falar(frase) {
-      const t = limpar(frase).replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim(); if (t.length > 160 || !(PEDE.test(t) || COM.test(t) || /\b(comida|prato|cozinha|culinaria|bebida|sobremesa) (japones|brasileir|tipic|do norte|do nordeste|do sul|do sudeste|do centro)/.test(t)) || /\b(nao quero|sem receita|remedio|medic|imposto|irpf|federal|ganhei|guarda|salva)\b/.test(t)) return null;
+      const t = limpar(frase).replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+      // bolo da casa pedido sem a palavra "receita": "bolo de limão", "faz um bolo de laranja"
+      const solto = SOLTO.exec(t)?.[1], meu = solto && abrir().find((r) => r.r === 'Caseira' && [r.n, ...(r.o ? r.o.split(';') : [])].some((n) => limpar(n) === solto)); if (meu) return { cena: cena(meu) };
+      if (t.length > 160 || !(PEDE.test(t) || COM.test(t) || /\b(comida|prato|cozinha|culinaria|bebida|sobremesa) (japones|brasileir|tipic|do norte|do nordeste|do sul|do sudeste|do centro)/.test(t)) || /\b(nao quero|sem receita|remedio|medic|imposto|irpf|federal|ganhei|guarda|salva)\b/.test(t)) return null;
       const inteiro = /\breceita (?:de |do |da )?(.+)$/.exec(t)?.[1], mesma = inteiro && abrir().find((r) => limpar(r.n).replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim() === inteiro); if (mesma) return { cena: cena(mesma) };
       const com = COM.exec(t); if (com) {
         const w = [...new Set(fortes(com[1].replace(/\b(e|ou|em casa|aqui|hoje|agora|que tenho|sobrando)\b/g, ' ')))]; if (!w.length) return null; const l = abrir().filter((r) => w.every((x) => r.tudo.has(x))).sort((a, b) => w.filter((x) => b.w.includes(x)).length - w.filter((x) => a.w.includes(x)).length || a.i.length - b.i.length);

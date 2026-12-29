@@ -1,0 +1,143 @@
+{
+ "livro": {
+  "nome": "Bolos caseiros",
+  "de": "escritas para a central",
+  "fala": "caseira, escrita para a central"
+ },
+ "receitas": [
+  {
+   "n": "Bolo de limão",
+   "d": "Fofinho, com calda azedinha",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 ovos",
+    "2 xícaras de açúcar",
+    "1/2 xícara de óleo",
+    "1 xícara de leite",
+    "suco de 2 limões",
+    "raspas de 1 limão",
+    "3 xícaras de farinha de trigo",
+    "1 colher de sopa de fermento em pó",
+    "## Cobertura",
+    "1 xícara de açúcar de confeiteiro",
+    "suco de 1 limão"
+   ],
+   "m": [
+    "Bata os ovos, o açúcar e o óleo até ficar claro. Junte o leite, o suco e as raspas de limão e misture.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo.",
+    "Misture os ingredientes da calda e jogue sobre o bolo ainda morno."
+   ]
+  },
+  {
+   "n": "Bolo de laranja",
+   "d": "Molhadinho, com calda de laranja",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 ovos",
+    "2 xícaras de açúcar",
+    "1/2 xícara de óleo",
+    "1 xícara de suco de laranja",
+    "raspas de 1 laranja",
+    "3 xícaras de farinha de trigo",
+    "1 colher de sopa de fermento em pó",
+    "## Cobertura",
+    "1 xícara de suco de laranja",
+    "1/2 xícara de açúcar"
+   ],
+   "m": [
+    "Bata no liquidificador os ovos, o açúcar, o óleo, o suco e as raspas de laranja por 3 minutos. Passe para uma tigela.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo.",
+    "Ferva o suco com o açúcar por 5 minutos e regue o bolo ainda quente, furado com um garfo."
+   ]
+  },
+  {
+   "n": "Bolo de chocolate",
+   "d": "O de sempre, com cobertura",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 ovos",
+    "1 xícara e meia de açúcar",
+    "1/2 xícara de óleo",
+    "1 xícara de chocolate em pó",
+    "1 xícara de água morna",
+    "2 xícaras de farinha de trigo",
+    "1 colher de sopa de fermento em pó",
+    "## Cobertura",
+    "1 lata de leite condensado",
+    "3 colheres de sopa de chocolate em pó",
+    "1 colher de sopa de manteiga"
+   ],
+   "m": [
+    "Bata os ovos, o açúcar e o óleo. Junte o chocolate em pó e a água morna e misture bem.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo.",
+    "Leve os ingredientes da cobertura ao fogo baixo, mexendo por 8 minutos, e despeje sobre o bolo."
+   ]
+  },
+  {
+   "n": "Bolo de fubá",
+   "d": "Para o café",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 ovos",
+    "2 xícaras de açúcar",
+    "1/2 xícara de óleo",
+    "1 xícara de leite",
+    "1 xícara e meia de fubá",
+    "1 xícara e meia de farinha de trigo",
+    "1 colher de sopa de fermento em pó"
+   ],
+   "m": [
+    "Bata no liquidificador os ovos, o açúcar, o óleo, o leite e o fubá. Passe para uma tigela.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo."
+   ]
+  },
+  {
+   "n": "Bolo simples",
+   "d": "Massa branca, serve de base",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 ovos",
+    "2 xícaras de açúcar",
+    "3 colheres de sopa de manteiga",
+    "1 xícara de leite",
+    "3 xícaras de farinha de trigo",
+    "1 colher de sopa de fermento em pó"
+   ],
+   "m": [
+    "Bata a manteiga com o açúcar e os ovos até ficar cremoso. Junte o leite e misture.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo."
+   ],
+   "o": "bolo branco;bolo de trigo;bolo comum"
+  },
+  {
+   "n": "Bolo de banana",
+   "d": "Aproveita banana madura",
+   "r": "Caseira",
+   "p": "12",
+   "i": [
+    "3 bananas maduras",
+    "3 ovos",
+    "1 xícara e meia de açúcar",
+    "1/2 xícara de óleo",
+    "2 xícaras de farinha de trigo",
+    "1 colher de sopa de fermento em pó",
+    "canela a gosto"
+   ],
+   "m": [
+    "Bata no liquidificador as bananas, os ovos, o açúcar e o óleo. Passe para uma tigela e junte a canela.",
+    "Misture a farinha aos poucos, mexendo só até sumirem os grumos. Por último, coloque o fermento e misture de leve.",
+    "Despeje em uma forma untada e enfarinhada. Leve ao forno preaquecido a 180 graus por 40 minutos, até o palito sair limpo."
+   ]
+  }
+ ]
+}

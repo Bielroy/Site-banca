@@ -63,6 +63,6 @@ export function criarFormas({ guardados, registro, sentido = null }) {
       return { texto: r?.falta ? `Ainda não sei montar "${nome}" sozinho, e a IA não está disponível agora. Se você desenhar com o dedo, eu dou volume e guardo.` : `Não consegui montar "${nome}" agora. Tente de novo ou desenhe com o dedo.`, esboco: nome.slice(0, 40), humor: 'duvida', passageiro: true };
     },
     /** Os objetos que a IA criou para uma explicação também ficam guardados. */
-    daCena(p, cena) { try { for (const s of cena?.passos || []) if (typeof s.forma === 'object' && !s.forma.base && s.forma.pecas.length > 2) guardar(p, s.forma.nome, s.forma, 'ia'); } catch (e) { registro.falha('formas', e); } },
+    daCena(p, cena) { try { for (const s of cena?.passos || []) if (typeof s.forma === 'object' && !s.forma.base && s.forma.pecas?.length > 2) guardar(p, s.forma.nome, s.forma, 'ia'); } catch (e) { registro.falha('formas', e); } },
   };
 }
