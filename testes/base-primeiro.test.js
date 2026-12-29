@@ -21,7 +21,7 @@ const SEI = ['liga a tv', 'desliga a luz da sala', 'bota o ar em 23', 'que horas
 
 test('ligar o Gemini não piora nada: o que a base responde sozinha sai igual, sem chamar a IA', async (t) => {
   t.mock.method(Math, 'random', () => 0); const wiki = () => 'Santos Dumont foi um aeronauta e inventor brasileiro. '.repeat(1), a = await central(t, { env: {}, wiki }), b = await central(t, { wiki });
-  const naoSabe = /não responde isso|sem a IA|precisa da IA|Não achei nada confiável|Para automatizar/i, limpo = (x) => x.replace(/\d\d:\d\d|[\d.,]+ kWh.*|Ainda não tenho consumo.*|Neste mês, o que mais.*/g, ''), piorou = [], foi = []; let sabia = 0;
+  const naoSabe = /não responde isso|sem a IA|precisa da IA|Não achei nada confiável|Para automatizar|ainda não conheço|^Saquei|^Que massa|^Poxa.*que situação/i /* só ouviu: com a IA, ela entende a história */, limpo = (x) => x.replace(/\d\d:\d\d|[\d.,]+ kWh.*|Ainda não tenho consumo.*|Neste mês, o que mais.*/g, ''), piorou = [], foi = []; let sabia = 0;
   // Aqui a base, sozinha, só tinha um chute ruim: com a IA, ela responde melhor.
   const CHUTE = new Set(['bateu vontade de brigadeiro, como faz?']);
   for (const f of new Set([...SEI, ...[...PROVA, ...AJUSTE].map((x) => x[0])])) {

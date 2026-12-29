@@ -26,7 +26,7 @@ test('na central: conversa, comando com cumprimento, rotina que vence e dica no 
   const r = await diz('oi, desliga a TV'); assert.equal(r.resultados[0].status, 'confirmado'); assert.equal(r.humor, 'feliz'); assert.equal(c.casa.estados.get(tv).estado.ligado, false);
   assert.match((await diz('boa noite')).texto, /Boa noite, Alex/); await dono.post('/api/rotinas', { nome: 'Hora de dormir', frase: 'Boa noite', acoes: [{ aparelhoId: tv, acao: 'ligar' }] }); for (const f of ['boa noite', 'Boa noite, Jarvis']) { assert.equal((await diz(f)).resultados[0].acao, 'ligar', f); await diz('desliga a tv'); }
   assert.match((await diz('boa noite', await m.gente('visitante'))).texto, /^Boa noite, visitante/, 'quem não usa rotinas só recebe o cumprimento');
-  const sabe = await diz('o que você sabe fazer?'); assert.match(sabe.texto, /Com a IA ligada, também/); assert.ok(sabe.sugestoes.length); const n = await diz('qual o sentido da vida'); assert.match(n.texto, /sem a IA ligada.*"Liga TV da sala"/); assert.equal(n.humor, 'duvida'); assert.ok(n.sugestoes.length >= 2);
+  const sabe = await diz('o que você sabe fazer?'); assert.match(sabe.texto, /Com a IA ligada, também/); assert.ok(sabe.sugestoes.length); const n = await diz('inventa um slogan para a padaria'); assert.match(n.texto, /sem a IA ligada.*"Liga TV da sala"/); assert.equal(n.humor, 'duvida'); assert.ok(n.sugestoes.length >= 2);
   for (const s of [...n.sugestoes, ...sabe.sugestoes]) assert.doesNotMatch((await diz(s)).texto, /ainda não sei/, `a sugestão "${s}" funciona`);
   await dono.digital(); await dono.post('/api/ajustes', { vozPausada: true }); const p = await diz('oi'); assert.match(p.texto, /pausada/); assert.equal(p.agente.id, 'casa'); assert.equal(p.humor, 'atento');
 });

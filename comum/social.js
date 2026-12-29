@@ -17,7 +17,7 @@ const VC = '(voce|vc|tu|ce)';
 const TIPOS = [
   ['tudobem', new RegExp(`^(ta |esta |tudo )?tudo (bem|bom|certo|joia|tranquilo|beleza|ok)( (ai|por ai|com ${VC}|contigo))?( hoje)?$|^como ((${VC} )?(esta|ta|vai)|que ${VC} ta|(vao|estao) as coisas|vai a vida|vai indo)( ${VC})?( hoje)?$|^como ${VC} (anda|se sente)( hoje)?$`)],
   ['obrigado', /^(muito |mto )?(obrigad[oa]|obrigadao|brigad[oa]|brigadao|valeu|vlw|agradecid[oa]|agradeco)( mesmo| demais| viu| pela ajuda| por tudo| ajudou( muito)?)?$/],
-  ['tchau', /^(tchau+( tchau)?|ate (mais|logo|amanha|depois|breve|ja)|falou|fui|adeus|a gente se fala|vou (dormir|sair|nessa|indo)|to (indo|saindo)( embora)?)( entao)?$/],
+  ['tchau', /^(tchau+( tchau)?|ate (mais|logo|amanha|depois|breve|ja)|falou|flw|vlw flw|fui|adeus|a gente se fala|vou (dormir|sair|nessa|indo)|to (indo|saindo)( embora)?)( entao)?$/],
   ['quem', new RegExp(`^(quem|o que) (e|eh) ${VC}( mesmo)?$|^(qual (e )?(o )?)seu nome$|^como ${VC} (se )?chama$|^se apresent[ae]$|^${VC} e (quem|um robo|uma pessoa|uma ia)$`)],
   ['ajuda', new RegExp(`^(me )?(ajuda|ajude|ajudar)( ai)?$|^(o que|oque|que|com o que) (e que |que )?(${VC} )?(ja )?(sabe|consegue|pode|faz)( me)?( fazer| ajudar)?$|^(o que|oque) (eu )?(posso|da pra|da para|consigo) (te |lhe )?(pedir|falar|dizer|perguntar|fazer)( (pra|para|com) ${VC}| aqui)?$|^como ${VC} (pode me ajudar|funciona)$|^(quais (sao )?)(os )?(seus )?comandos$`)],
   ['hora', /^(me )?((diz|diga|fala|fale) )?(que horas (sao|e|eh)|que horas|(as )?horas|qual (e )?(a )?hora|hora certa|sabe que horas sao|(voce )?tem horas)( agora| ai)?$/],
