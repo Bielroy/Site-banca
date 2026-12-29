@@ -46,3 +46,20 @@ test('formas não atropelam a casa', async (t) => {
   const m = await central(); t.after(m.fim); m.ap('TV da sala', 'tv', 'Sala'); const diz = async (f) => (await m.dono.post('/api/conversa', { frase: f })).d; await diz('liga a tv da sala'); const v = await diz('aumenta o volume'); assert.ok(!v.forma?.pecas); for (const f of ['mostra a tv', 'faz um café', 'faz uma lista', 'mostra a câmera', 'faz um bolo de cenoura']) assert.ok(!(await diz(f)).fica, f);
   await diz('mostra uma girafa'); const r = await diz('desliga a tv da sala'); assert.ok(r.resultados?.length); assert.ok(!r.fica);
 });
+test('contexto: a mesma ideia cai na mesma forma, e a medida não engana', async () => {
+  const { formaDoPreparo, formaDoPrato, formaDosIngredientes, formaDoTexto } = await import('../comum/combina.js'), { pelaChave } = await import('../comum/moldes.js'), { FORMAS, formaDaFala, formaDoMomento } = await import('../comum/cenas.js'), so = (x) => (x.juntos ? x.juntos[0] : x);
+  for (const f of ['Refogue a cebola', 'Doure o alho no óleo', 'Saltear os legumes']) assert.equal(so(formaDoPreparo(f)), 'm:refogar', f); for (const f of ['Assar em forno por 30 minutos', 'Misture tudo e asse']) assert.equal(formaDoPreparo(f), 'forno', f);
+  assert.deepEqual(formaDosIngredientes(['2 colheres de café de sal', '1 xícara de chá de mangaba', '3 ovos']).juntos, ['sal', 'm:mangaba', 'ovos']); assert.equal(formaDaFala('duas colheres de chá de sal'), ''); assert.equal(formaDoPrato('Queijo coalho com geleia de umbu'), 'queijo'); assert.equal(formaDoPrato('Mousse de pitanga'), 'm:mousse');
+  assert.equal(formaDoTexto('o ralo da pia entupiu'), 'm:desentupidor'); assert.equal(formaDoMomento('estou sentindo cheiro de gás'), ''); assert.equal(formaDoTexto('qual a capital da França'), '');
+  const fonte = (await import('node:fs')).readFileSync(new URL('../comum/combina.js', import.meta.url), 'utf8'); for (const [, k] of fonte.matchAll(/^((?:m:)?[a-z0-9 ]+): /gm)) assert.ok(k.startsWith('m:') ? pelaChave(k.slice(2)) : FORMAS.includes(k), `não existe: ${k}`);
+  assert.match(desenho({ juntos: ['m:refogar', 'm:cebola'] }), /^<svg/); assert.match(desenho('m:pudim'), /^<svg/); assert.equal(desenho('m:naoexiste'), '');
+});
+test('receitas: quase nenhum passo fica com forma genérica e o último mostra o prato', async () => {
+  const { criarReceitas } = await import('../servidor/receitas.js'), fs = await import('node:fs'), R = criarReceitas(); let n = 0, g = 0; for (const a of ['brasil', 'japao']) for (const r of JSON.parse(fs.readFileSync(new URL(`../livros/${a}.json`, import.meta.url), 'utf8')).receitas) for (const p of R.falar(`receita de ${r.n}`).cena.passos) { n++; assert.ok(p.forma, `${r.n}: ${p.fala}`); if (['panela', 'tigela', 'prato'].includes(p.forma)) g++; } assert.ok(g / n < 0.06, `${g} de ${n}`);
+});
+test('nome que não tem: usa o parecido, do jeito certo, e diz que é parecido; sem nada perto, não inventa', async (t) => {
+  const m = await central(); t.after(m.fim); const diz = async (f) => (await m.dono.post('/api/conversa', { frase: f })).d; const r = await diz('desenha um relógio de parede'); assert.equal(r.forma, 'relogio'); assert.match(r.texto, /parecido/); assert.equal((await diz('desenha um xilofone')).esboco, 'xilofone'); assert.ok(!(await diz('faz um pudim')).fica); assert.ok((await diz('mostra um pudim')).fica);
+});
+test('os pontos das formas estão em dia com os nomes', async () => {
+  const fs = await import('node:fs'), { CATALOGO } = await import('../servidor/formas.js'), p = new URL('../modelos/sentido-pt/', import.meta.url); assert.deepEqual(JSON.parse(fs.readFileSync(new URL('formas.json', p), 'utf8')), CATALOGO.map(([d]) => d), 'rode: node modelos/gerar-formas.mjs'); assert.equal(fs.statSync(new URL('formas.bin', p)).size, CATALOGO.length * 384);
+});

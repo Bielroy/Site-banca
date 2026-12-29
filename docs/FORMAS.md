@@ -13,9 +13,18 @@ Além dos objetos prontos, o Jarvis monta objetos novos na hora, com as bolinhas
 ## De onde vem cada forma
 
 1. **O que você guardou:** seus desenhos e o que a IA já montou.
-2. **Moldes:** cerca de 150 nomes saem de moldes gerais, com medidas que mudam. Roda sem internet e sem IA.
+2. **Moldes:** cerca de 300 formas, com mais de 500 nomes, saem de moldes gerais, com medidas que mudam. Roda sem internet e sem IA.
 3. **IA:** se nada servir, ela escreve uma lista de peças simples com medidas. Vai só o nome do objeto (e as peças antigas, quando é para consertar). O que der certo fica guardado, e na próxima vez não gasta nada.
 4. **Seu dedo:** em Ajustes, **Desenhar uma forma**. Traço que fecha ganha volume.
+
+## Como ele escolhe a forma em cada momento
+
+- Numa receita, cada passo mostra o gesto (cortar, refogar, peneirar) e, ao lado, o ingrediente. Os ingredientes aparecem até quatro juntos, e o último passo mostra o prato.
+- A mesma forma serve para tudo que tem o mesmo propósito: "refogar", "dourar" e "saltear" usam a mesma frigideira; mangaba, umbu e araçá usam a mesma fruta.
+- Fora da cozinha também: entupimento, limpeza, roupa, conta, compras, remédio, academia.
+- Pediu algo que ele não tem? Ele usa o mais parecido e avisa. Se nada chegar perto, chama a IA ou oferece o desenho.
+
+O mapa fica em `comum/combina.js`. Depois de criar ou renomear um molde, rode `node modelos/gerar-formas.mjs`.
 
 ## Limites
 

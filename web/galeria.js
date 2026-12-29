@@ -1,5 +1,6 @@
 // Galeria dos objetos de bolinhas. Só é baixada quando alguém abre em Ajustes.
 import { forma, carregar, projetar } from '/formas.js';
+import { SECOES } from '/comum/moldes.js';
 
 export const GRUPOS = {
   Cozinha: { panela: 'Panela', frigideira: 'Frigideira', tigela: 'Tigela', forma: 'Assadeira', forno: 'Forno', fogo: 'Fogo', microondas: 'Micro-ondas', airfryer: 'Airfryer', liquidificador: 'Liquidificador', batedeira: 'Batedeira', chaleira: 'Chaleira', geladeira: 'Geladeira', tabua: 'Tábua e faca', faca: 'Faca', colher: 'Colher', batedor: 'Batedor', copo: 'Copo', prato: 'Prato', garrafa: 'Garrafa', lata: 'Lata', saco: 'Saco', caixa: 'Caixa de leite', sal: 'Sal' },
@@ -18,8 +19,8 @@ export function pintar(c, f, { x, y, R, tam, cores, claro, t = f.foto, s = 3, gi
 }
 /** Monta a galeria dentro de el. O palco no alto se mexe; os quadrinhos ficam parados e só são desenhados quando aparecem. */
 export async function abrirGaleria(el) {
-  await carregar(); if (!el.isConnected) return; const quieto = matchMedia('(prefers-reduced-motion:reduce)'), nome = Object.assign({}, ...Object.values(GRUPOS)), d = Math.min(devicePixelRatio || 1, 2);
-  el.innerHTML = `<div class="palquinho"><canvas role="img"></canvas><b aria-live="polite"></b></div>${Object.entries(GRUPOS).map(([g, l]) => `<h4>${g}</h4><div class="mostra">${Object.entries(l).map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="false"><canvas width="${72 * d}" height="${72 * d}" aria-hidden="true"></canvas>${n}</button>`).join('')}</div>`).join('')}`;
+  await carregar(); if (!el.isConnected) return; const D = Math.min(devicePixelRatio || 1, 2), quieto = matchMedia('(prefers-reduced-motion:reduce)'), nome = Object.assign({}, ...Object.values(GRUPOS), ...Object.values(SECOES)), quadros = (l) => `<div class="mostra">${Object.entries(l).map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="false"><canvas width="${72 * D}" height="${72 * D}" aria-hidden="true"></canvas>${n}</button>`).join('')}</div>`, d = Math.min(devicePixelRatio || 1, 2);
+  el.innerHTML = `<div class="palquinho"><canvas role="img"></canvas><b aria-live="polite"></b></div>${Object.entries(GRUPOS).map(([g, l]) => `<h4>${g}</h4>${quadros(l)}`).join('')}<h4>Moldadas na hora</h4>${Object.entries(SECOES).map(([g, l]) => `<details><summary>${g} (${Object.keys(l).length})</summary>${quadros(l)}</details>`).join('')}`;
   const estilo = getComputedStyle(el), cores = ['--ponto', '--luz'].map((n) => estilo.getPropertyValue(n).trim()), claro = estilo.colorScheme === 'light', tela = el.querySelector('canvas'), c = tela.getContext('2d'); let atual = '', desde = 0, quadro = 0, L = 0, H = 0;
   function passo(agora) {
     quadro = 0; if (!el.isConnected || !el.closest('dialog')?.open) return; if (document.hidden) return void document.addEventListener('visibilitychange', anda, { once: true });

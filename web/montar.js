@@ -46,7 +46,7 @@ TIPOS.sobe = soltas(2); TIPOS.cai = soltas(3);
 const MEXE = {
   gira: ({ vel = 1.2, eixo = 'y', fase = 0 }) => (t) => ({ [`r${eixo}`]: t * vel + fase * PI2 }), orbita: ({ vel = 0.7, fase = 0 }) => (t) => ({ ry: t * vel + fase * PI2 }),
   balanca: ({ vel = 2, quanto = 14, eixo = 'z', fase = 0 }) => (t) => ({ [`r${eixo}`]: Math.sin(t * vel + fase * PI2) * quanto * RAD }), abana: ({ vel = 5, quanto = 32, eixo = 'x', fase = 0 }, lado) => (t) => ({ [`r${eixo}`]: Math.sin(t * vel + fase * PI2) * quanto * RAD * lado }),
-  pulsa: ({ vel = 2.4, quanto = 8, fase = 0 }) => (t) => ({ k: 1 + Math.sin(t * vel + fase * PI2) * quanto / 100 }), flutua: ({ vel = 1.6, quanto = 8, fase = 0 }) => (t) => ({ y: Math.sin(t * vel + fase * PI2) * quanto / 100 }),
+  pulsa: ({ vel = 2.4, quanto = 8, fase = 0 }) => (t) => ({ k: 1 + Math.sin(t * vel + fase * PI2) * quanto / 100 }), flutua: ({ vel = 1.6, quanto = 8, fase = 0, eixo = 'y' }) => (t) => ({ [eixo]: Math.sin(t * vel + fase * PI2) * quanto / 100 }),
 };
 /** objeto: saída de validarObjeto. Devolve o mesmo que as formas prontas: { l, partes, corpo, foto, tomba }. */
 export function montar({ pecas, escala = [1, 1, 1], cima = 0.16, quadro = 0 }) {
@@ -70,4 +70,12 @@ export function montar({ pecas, escala = [1, 1, 1], cima = 0.16, quadro = 0 }) {
   let raio = 0; const cx = quadro ? 0 : (lim[0][0] + lim[0][1]) / 2, cy = quadro ? 0 : (lim[1][0] + lim[1][1]) / 2; for (const q of l) raio = Math.max(raio, Math.hypot(q[0] - cx, q[2]) * 0.98, Math.abs(q[1] - cy)); const k = 0.86 / (quadro || raio || 1);
   for (const q of l) { q[0] = (q[0] - cx) * k; q[1] = (q[1] - cy) * k; q[2] *= k; } for (const p of partes) p.c = [(p.c[0] * ex - cx) * k, (p.c[1] * ey - cy) * k, p.c[2] * ez * k];
   return { l, partes, corpo: null, foto: 0.4, tomba: cima };
+}
+const LUGAR = [[], [[0, 0, 1]], [[-0.46, 0, 0.56], [0.46, 0, 0.56]], [[-0.46, 0.4, 0.5], [0.46, 0.4, 0.5], [0, -0.46, 0.5]], [[-0.46, 0.44, 0.48], [0.46, 0.44, 0.48], [-0.46, -0.46, 0.48], [0.46, -0.46, 0.48]]];
+/** Põe até 4 objetos prontos lado a lado, cada um com a sua parte das bolinhas e com o seu movimento. */
+export function juntar(l) {
+  const r = [], partes = [], cota = Math.floor(TOTAL / Math.max(1, l.length)); l.forEach((o, i) => {
+    const [dx, dy, k] = LUGAR[l.length][i], de = partes.length; for (const p of o.partes) partes.push(p.v ? { v: p.v.map((q) => q * k), r: p.r, g: p.g * k } : { c: [p.c[0] * k + dx, p.c[1] * k + dy, p.c[2] * k], f: (t) => { const q = p.f(t); return { ...q, x: (q.x || 0) * k, y: (q.y || 0) * k, z: (q.z || 0) * k }; } });
+    const n = o.l.length, m = Math.min(n, cota); for (let q = 0; q < m; q++) { const p = o.l[n <= cota ? q : Math.floor(((q * 0.61803398875) % 1) * n)]; /* salteado: pular de tanto em tanto desenharia riscos */ r.push([p[0] * k + dx, p[1] * k + dy, p[2] * k, p[3], p[4], p[5], p[6], p[7], p[8] ? p[8] + de : 0]); }
+  }); return { l: r, partes, corpo: null, foto: 0.4, tomba: 0.22 };
 }

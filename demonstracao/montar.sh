@@ -1,6 +1,6 @@
 #!/bin/sh
 # Monta a demonstração (só navegador, sem casa de verdade) em demonstracao/pronta
-cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/pontos.js ../web/formas.js ../web/formas-mais.js ../web/montar.js pronta/ && for f in rosto galeria esboco; do sed -e "s#'/formas.js'#'./formas.js'#" -e "s#'/galeria.js'#'./galeria.js'#" -e "s#'/comum/#'./comum/#" ../web/$f.js > pronta/$f.js; done
+cd "$(dirname "$0")" && rm -rf pronta && mkdir -p pronta/comum && cp ../comum/*.js pronta/comum/ && cp api.js pronta/api.js && cp ../web/icone.svg ../web/pontos.js ../web/formas.js ../web/formas-mais.js ../web/montar.js pronta/ && sed -i "s#'../comum/#'./comum/#" pronta/formas.js && for f in rosto galeria esboco; do sed -e "s#'/formas.js'#'./formas.js'#" -e "s#'/galeria.js'#'./galeria.js'#" -e "s#'/comum/#'./comum/#" ../web/$f.js > pronta/$f.js; done
 python3 - <<'P'
 import re
 s=open('../web/app.js').read().replace("from '/comum/","from './comum/").replace("from '/escuta.js'","from './escuta.js'").replace("from '/rosto.js'","from './rosto.js'").replace("from '/quem.js'","from './quem.js'").replace("from '/pontos.js'","from './pontos.js'").replace("import('/galeria.js')","import('./galeria.js')").replace("import('/esboco.js')","import('./esboco.js')").replace('src="/icone.svg"','src="icone.svg"')

@@ -21,6 +21,7 @@ function peca(p) {
 }
 /** Aceita só o que tem o formato certo. null = não serve. */
 export function validarObjeto(o) {
+  if (Array.isArray(o?.juntos)) { const l = o.juntos.slice(0, 4).map((x) => (typeof x === 'string' ? (/^(m:)?[a-z0-9 ]{2,40}$/.test(x) ? x : null) : x?.juntos ? null : validarObjeto(x))).filter(Boolean); return l.length ? { nome: nomeLimpo(o.nome) || 'objetos', juntos: l } : null; } // até 4 objetos lado a lado
   if (!o || typeof o !== 'object' || !Array.isArray(o.pecas)) return null; const pecas = o.pecas.slice(0, MAX_PECAS).map(peca).filter(Boolean); if (!pecas.length) return null;
   const e = Array.isArray(o.escala) ? o.escala.slice(0, 3).map((v) => num(v, 0.2, 5, 1)) : null, t = num(o.cima, 0, 1.2, null);
   return { nome: nomeLimpo(o.nome) || 'objeto', pecas, ...(e?.length === 3 && e.some((v) => v !== 1) ? { escala: e } : {}), ...(t !== null ? { cima: t } : {}), ...(o.quadro ? { quadro: num(o.quadro, 0.1, 20, 1) } : {}) };

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limpar } from '../comum/entender.js';
 import { validarCena } from '../comum/cenas.js';
+import { formaDoPrato, formaDosIngredientes, formaDoPreparo } from '../comum/combina.js';
 
 const PASTA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'livros');
 const VAZIA = new Set('a o as os um uma de do da dos das em no na nos nas com e ao aos para pra por sem que receita receitas'.split(' '));
@@ -27,11 +28,12 @@ export function criarReceitas({ pasta = PASTA, registro } = {}) {
   }
   const embaralha = (l) => { const x = [...l]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
   function cena(r) {
-    const passos = [{ fala: `${r.n}. ${r.d ? `${r.d}. ` : ''}Rende ${r.p === '1' ? 'uma porção' : `${r.p} porções`}. Receita ${r.livro.fala}.`, texto: `Rende ${r.p}`, forma: r.n, segue: true }]; let grupo = [], titulo = 'Ingredientes';
-    const fecha = () => { for (let i = 0; i < grupo.length;) { const l = [grupo[i++]]; while (i < grupo.length && l.length < 4 && l.join('; ').length + grupo[i].length < 250) l.push(grupo[i++]); passos.push({ fala: `${titulo === 'Ingredientes' ? 'Separe' : `${titulo}`}: ${l.join('; ')}.`.slice(0, 318), texto: l.length === 1 ? l[0].slice(0, 58) : titulo.slice(0, 58), forma: l[0], segue: true }); } grupo = []; };
-    for (const x of r.i) if (x.startsWith('## ')) { fecha(); titulo = x.slice(3); } else grupo.push(x); fecha(); const n = passos.length; passos[n - 1].segue = false;
-    r.m.forEach((m, k) => partir(m).forEach((t) => { const min = minutos(t); passos.push({ fala: t, texto: `Preparo, parte ${k + 1} de ${r.m.length}`, forma: t.slice(0, 60), ...(min ? { minutos: min } : {}) }); }));
-    const c = validarCena({ titulo: r.n, passos }); c.passos.forEach((x, i) => { if ((!x.forma && !x.icone) || (x.forma === 'tomate' && !/tomate/i.test(x.fala))) x.forma = !i || /\b(sirva|servir|decor)/i.test(x.fala) ? 'prato' : i < n ? 'tigela' : 'panela'; }); return { ...c, fonte: `${r.livro.nome} (${r.livro.de})` };
+    const prato = formaDoPrato(r.n) || 'prato', passos = [{ fala: `${r.n}. ${r.d ? `${r.d}. ` : ''}Rende ${r.p === '1' ? 'uma porção' : `${r.p} porções`}. Receita ${r.livro.fala}.`, texto: `Rende ${r.p}`, forma: prato, segue: true }]; let grupo = [], titulo = 'Ingredientes';
+    const fecha = () => { for (let i = 0; i < grupo.length;) { const l = [grupo[i++]]; while (i < grupo.length && l.length < 4 && l.join('; ').length + grupo[i].length < 250) l.push(grupo[i++]); passos.push({ fala: `${titulo === 'Ingredientes' ? 'Separe' : `${titulo}`}: ${l.join('; ')}.`.slice(0, 318), texto: l.length === 1 ? l[0].slice(0, 58) : titulo.slice(0, 58), forma: formaDosIngredientes(l) || 'm:medir', segue: true }); } grupo = []; };
+    for (const x of r.i) if (x.startsWith('## ')) { fecha(); titulo = x.slice(3); } else grupo.push(x.replace(/^([2-9]|\d\d+) (ovo|gema|clara|limão|banana|maçã|cenoura|batata|tomate|cebola)(?=$|[ ,])/, (_, q, w) => `${q} ${w === 'limão' ? 'limões' : `${w}s`}`)); fecha(); const n = passos.length; passos[n - 1].segue = false;
+    r.m.forEach((m, k) => partir(m).forEach((t) => { const min = minutos(t); passos.push({ fala: t, texto: `Preparo, parte ${k + 1} de ${r.m.length}`, forma: formaDoPreparo(t) || 'panela', ...(min ? { minutos: min } : {}) }); }));
+    const c = validarCena({ titulo: r.n, passos }); const u = c.passos.at(-1); if (/\b(sirva|servir|servindo|finaliz|decor)/i.test(u.fala)) u.forma = prato; // termina com o prato pronto
+    return { ...c, fonte: `${r.livro.nome} (${r.livro.de})` };
   }
   /** Nome pedido -> receitas, da mais certa para a menos. Todas as palavras pedidas têm que estar no nome. */
   function achar(nome) { const w = fortes(nome); if (!w.length) return []; const l = []; for (const r of abrir()) for (const n of r.nomes) if (w.every((x) => n.includes(x))) { l.push({ r, sobra: n.length - w.length }); break; } const q = limpar(nome), nota = (x) => (limpar(x.r.n) === q ? -100 : 0) + x.sobra + (x.r.nomes.some((n) => n[0] === w[0]) ? 0 : 3); return l.sort((a, b) => nota(a) - nota(b)); }

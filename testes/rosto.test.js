@@ -51,7 +51,7 @@ test('cada humor muda o desenho, e só com o que o rosto já tinha', () => {
   const H = Object.fromEntries([...fonte.matchAll(/^  (\w+): \{ sor: (-?[\d.]+), .*?olho: ([\d.]+), .*?rolo: (-?[\d.]+), .*?perto: ([\d.]+)/gm)].map((m) => [m[1], m.slice(2).map(Number)]));
   assert.ok(H.feliz[0] > H.neutro[0] && H.neutro[0] > 0); assert.ok(H.duvida[2] > 0.1); assert.ok(H.atento[1] > 1.2 && H.atento[3] > 0.05); assert.doesNotMatch(fonte, /cabelo|cílio|íris/i);
 });
-const abre = async (n) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../web/${n}`, import.meta.url), 'utf8').replace("'/formas.js'", JSON.stringify(new URL('../web/formas.js', import.meta.url).href)))}`);
+const abre = async (n) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../web/${n}`, import.meta.url), 'utf8').replace("'/formas.js'", JSON.stringify(new URL('../web/formas.js', import.meta.url).href)).replace("'/comum/moldes.js'", JSON.stringify(new URL('../comum/moldes.js', import.meta.url).href)))}`);
 test('objetos: todos montam, cabem na tela, têm bolinha que chega e as peças andam sem pular para fora', () => {
   assert.equal(new Set(FORMAS).size, FORMAS.length); assert.ok(FORMAS.length >= 100); let mexem = 0;
   for (const n of FORMAS) {
@@ -73,5 +73,5 @@ test('movimento reduzido: o objeto aparece pronto e parado, sem gastar quadro', 
 });
 test('galeria mostra cada objeto uma vez, e o app guarda os arquivos para abrir sem rede', async () => {
   const { GRUPOS } = await abre('galeria.js'), l = Object.values(GRUPOS).flatMap(Object.keys); assert.deepEqual(l.sort(), [...FORMAS].sort());
-  const sw = readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'); for (const f of ['/formas.js', '/formas-mais.js', '/galeria.js']) assert.ok(sw.includes(`'${f}'`), f); assert.doesNotMatch(fonte + readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), /^import .*(formas-mais|galeria)/m, 'só vêm quando alguém pede');
+  const sw = readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'); for (const f of ['/formas.js', '/formas-mais.js', '/galeria.js', '/montar.js', '/esboco.js', '/comum/pecas.js', '/comum/moldes.js', '/comum/moldes-mesa.js', '/comum/tracos.js', '/comum/combina.js']) assert.ok(sw.includes(`'${f}'`), f); assert.doesNotMatch(fonte + readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), /^import .*(formas-mais|galeria)/m, 'só vêm quando alguém pede');
 });

@@ -104,3 +104,4 @@ body.emcena #jarvis{grid-template-rows:minmax(0,1fr) auto;place-items:stretch}bo
 label>textarea{padding:12px 14px;resize:vertical}
 .escondido{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}label.bt{display:flex;align-items:center;justify-content:center}
 .papel{display:block;width:100%;height:min(300px,38dvh);border-radius:16px;background:var(--parede2);touch-action:none;cursor:crosshair}#esboco .palquinho canvas{display:block;width:100%;height:min(210px,28dvh)}
+#galeria summary{padding:12px 0;min-height:44px;font-weight:700}

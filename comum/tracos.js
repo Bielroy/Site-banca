@@ -1,0 +1,5 @@
+// Atalhos para escrever peças (pecas.js) nos moldes.
+export const PI = Math.PI, S = Math.sin, C = Math.cos, bola = (x, y, z, l, a = l, p = l, o = {}) => ({ f: 'bola', x, y, z, l, a, p, ...o }), caixa = (x, y, z, l, a = l, p = l, o = {}) => ({ f: 'caixa', x, y, z, l, a, p, ...o }), cil = (x, y, z, r, a, r2 = r, o = {}) => ({ f: 'cilindro', x, y, z, r, a, r2, ...o }), cone = (x, y, z, r, a, o = {}) => ({ f: 'cone', x, y, z, r, a, r2: 0.001, ...o }), aro = (x, y, z, r, r2, o = {}) => ({ f: 'aro', x, y, z, r, r2, ...o }), tubo = (pts, r, r2 = r, o = {}) => ({ f: 'tubo', pts, r, r2, ...o }), torno = (pts, o = {}) => ({ f: 'torno', pts, ...o }), recorte = (pts, p, o = {}) => ({ f: 'recorte', pts, p, ...o }), solta = (f, x, y, z, l, a, p, o = {}) => ({ f, x, y, z, l, a, p, cor: 'luz', ...o }), Z = { espelha: 'z' }, L = { cor: 'luz' };
+export const roda = (x, y, z, r, g = 0.14, o = {}) => ({ f: 'cilindro', x, y, z, r, a: g, gx: 90, mexe: 'gira', eixo: 'z', vel: -2.4, ...o });
+export const vezes = (n, f) => Array.from({ length: n }, (_, i) => f(i, n > 1 ? i / (n - 1) : 0.5)).flat();
+

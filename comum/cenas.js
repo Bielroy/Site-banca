@@ -2,7 +2,8 @@
 // A IA pode escrever a cena, mas só passa daqui o que tem o formato certo. Nada vira HTML nem comando.
 import { limpar } from './entender.js';
 import { validarObjeto } from './pecas.js';
-import { moldeDaFala, deMolde } from './moldes.js';
+import { moldeDaFala, deMolde, pelaChave } from './moldes.js';
+import { formaDoTexto, semMedida } from './combina.js';
 
 /** Formas em 3D que o app sabe montar. O que não estiver aqui sai de um emoji. */
 export const FORMAS = ['panela', 'frigideira', 'tigela', 'forma', 'liquidificador', 'forno', 'fogo', 'batedor', 'colher', 'faca', 'copo', 'prato', 'garrafa', 'lata', 'saco', 'cubos', 'sal', 'caixa', 'barra', 'ovos', 'cenouras', 'bolo', 'bolinhas', 'gota', 'relogio', 'termometro', 'nuvem', 'chuva', 'sol', 'lampada', 'tv', 'ar', 'geladeira', 'tomada', 'casa', 'raio', 'chave', 'parafuso', 'globo', 'coracao', 'alerta', 'pizza', 'pao', 'cafe', 'hamburguer', 'frango', 'macarrao', 'arroz', 'maca', 'banana', 'tomate', 'limao', 'queijo', 'sorvete', 'microondas', 'airfryer', 'tabua', 'ovo', 'carne', 'pipoca', 'milho', 'chaleira', 'batedeira', 'porta', 'janela', 'sofa', 'cama', 'chuveiro', 'torneira', 'vassoura', 'lavadora', 'ventilador', 'camera', 'roteador', 'celular', 'notebook', 'controle', 'lixeira', 'cadeado', 'aviao', 'carro', 'onibus', 'bicicleta', 'mala', 'praia', 'montanha', 'arvore', 'flor', 'guardachuva', 'neve', 'lua', 'arcoiris', 'violao', 'nota', 'bola', 'livro', 'foguete', 'planeta', 'presente', 'balao', 'taca', 'gato', 'cachorro', 'passaro', 'peixe', 'martelo', 'chavefenda', 'furadeira', 'escada', 'balde'];
@@ -25,7 +26,9 @@ export function objetoDaFala(frase) {
   const t = limpar(frase).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim(); if (!t || TRISTE.test(t)) return null; const x = /(?:\b(?:o que (?:e|sao|faz|come)|quem e|sobre|fala d[eoa]s?|como (?:e|funciona|vive|nasce)|curiosidades? (?:d[eoa]s?|sobre)|quantos anos vive|por que|onde vive)) (?:um |uma |o |a |os |as )?([a-z0-9 -]{3,40})$/.exec(t); if (!x) return null;
   const w = x[1].split(' '); for (let n = Math.min(3, w.length); n > 0; n--) { const q = w.slice(0, n).join(' '); if (n === 1 && VAGAS.has(q)) return null; const o = moldeDaFala(q); if (o) return o; } return null;
 }
-export function formaDaFala(frase) { const t = limpar(frase).replace(/,/g, ' '); return t && !TRISTE.test(t) ? DIZ.find(([, r]) => r.test(t))?.[0] || '' : ''; }
+/** Conversa sobre casa, limpeza, comida ou compras: a forma do mesmo assunto, ou ''. */
+export const formaDoMomento = (frase) => (TRISTE.test(limpar(frase)) ? '' : formaDoTexto(frase));
+export function formaDaFala(frase) { const t = semMedida(limpar(frase)).replace(/,/g, ' '); return t && !TRISTE.test(t) ? DIZ.find(([, r]) => r.test(t))?.[0] || '' : ''; }
 const EMOJI = Object.fromEntries(Object.entries({ pizza: '🍕', pao: '🍞🥖🥐🥯', cafe: '☕🍵', hamburguer: '🍔🥪', frango: '🍗', carne: '🥩🍖', macarrao: '🍝🍜', arroz: '🍚🍙🍛', maca: '🍎🍏', banana: '🍌', tomate: '🍅', limao: '🍋🍊', queijo: '🧀', sorvete: '🍦🍨🍧', ovo: '🥚', frigideira: '🍳', pipoca: '🍿', milho: '🌽', cenouras: '🥕', bolo: '🎂🍰🧁', panela: '🍲🥘', tigela: '🥣', faca: '🔪', copo: '🥛🥤🧃', garrafa: '🍾', prato: '🍽', sal: '🧂', barra: '🍫🧈', colher: '🥄', porta: '🚪', janela: '🪟', sofa: '🛋', cama: '🛏🛌', chuveiro: '🚿', torneira: '🚰', vassoura: '🧹', lavadora: '🧺', camera: '📷📹📸', roteador: '📶🛜', celular: '📱', notebook: '💻🖥', lixeira: '🗑', cadeado: '🔒🔓🔐', aviao: '✈🛫🛬', carro: '🚗🚙🚕', onibus: '🚌🚍', bicicleta: '🚲🚴', mala: '🧳', praia: '🏖⛱', montanha: '⛰🏔🗻', arvore: '🌳🌲', flor: '🌸🌷🌹🌻🌼🌺', guardachuva: '☂☔🌂', neve: '❄🌨☃', lua: '🌙🌛🌜', arcoiris: '🌈', sol: '☀🌞', nuvem: '☁⛅', chuva: '🌧', raio: '⚡🌩', violao: '🎸', nota: '🎵🎶🎼', bola: '⚽', livro: '📖📚📕', foguete: '🚀', planeta: '🪐', globo: '🌍🌎🌏', presente: '🎁', balao: '🎈🎉🎊', taca: '🏆', gato: '🐱🐈😺', cachorro: '🐶🐕', passaro: '🐦🕊', peixe: '🐟🐠🎣', martelo: '🔨', chavefenda: '🪛', chave: '🔧', escada: '🪜', balde: '🪣', parafuso: '🔩', lampada: '💡', tomada: '🔌', relogio: '⏰⏱⏲', termometro: '🌡', gota: '💧', fogo: '🔥', coracao: '❤💖💕', alerta: '⚠', casa: '🏠🏡', tv: '📺' }).flatMap(([f, l]) => [...l].map((e) => [e, f])));
 const doEmoji = (t) => [...t].map((e) => (Object.hasOwn(EMOJI, e) ? EMOJI[e] : '')).find(Boolean) || '';
 
@@ -37,7 +40,7 @@ export function validarCena(c) {
   const passos = c.passos.slice(0, 40).map((p) => {
     const fala = texto(p?.fala, 320); if (!fala) return null;
     const m = Number(p.minutos), icone = /\p{Extended_Pictographic}/u.test(String(p.icone || '')) ? String(p.icone).replace(/[\p{L}\p{N}<>&"'\s]/gu, '').slice(0, 12) : '';
-    const forma = p.forma && typeof p.forma === 'object' ? validarObjeto(p.forma) : meus.get(limpar(String(p.forma || ''))) || (FORMAS.includes(p.forma) ? p.forma : null) || moldeDaFala(texto(p.forma, 60)) || formaDaFala(texto(p.forma, 30)) || doEmoji(icone) || (icone ? '' : formaDaFala(p.texto)); // a IA às vezes escreve "maçã" ou manda só o emoji
+    const forma = p.forma && typeof p.forma === 'object' ? validarObjeto(p.forma) : meus.get(limpar(String(p.forma || ''))) || (FORMAS.includes(p.forma) || (/^m:/.test(p.forma) && pelaChave(p.forma.slice(2))) ? p.forma : null) || moldeDaFala(texto(p.forma, 60)) || formaDaFala(texto(p.forma, 30)) || doEmoji(icone) || (icone ? '' : formaDaFala(p.texto) || formaDoTexto(`${p.texto || ''}. ${fala}`)); // a IA às vezes escreve "maçã" ou manda só o emoji
     return { fala, texto: texto(p.texto, 60) || fala.slice(0, 60), ...(forma ? { forma } : {}), ...(icone ? { icone } : {}), ...(m >= 0.25 && m <= 720 ? { minutos: m } : {}), ...(p.segue === true ? { segue: true } : {}) };
   }).filter(Boolean);
   const fonte = texto(c.fonte, 140); return passos.length ? { titulo: texto(c.titulo, 60) || 'Passo a passo', passos, ...(fonte ? { fonte } : {}) } : null;

@@ -8,7 +8,7 @@ import { ehCelular, jeito, atrapalhou, comNome, resumoDe, gravar } from '/quem.j
 import { AMOSTRAS, TAMANHO } from '/comum/timbre.js';
 import { criarRosto } from '/rosto.js';
 import { pontos, arco, colunas } from '/pontos.js';
-import { validarCena, comandoCena, formaDaFala, objetoDaFala } from '/comum/cenas.js';
+import { validarCena, comandoCena, formaDaFala, formaDoMomento, objetoDaFala } from '/comum/cenas.js';
 import { limpar, entender } from '/comum/entender.js';
 
 const $ = (s, e = document) => e.querySelector(s), tela = $('#tela'), folha = $('#folha'), fala = $('#fala'), doca = $('#doca');
@@ -393,7 +393,7 @@ function vestirRosto(r) {
 }
 /** Numa resposta comum, o rosto monta por uns segundos o aparelho, ou o assunto da conversa. */
 function espiar(r, frase = '') {
-  if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma || (r.resultados || r.pendencia || r.opcoes?.length || !['neutro', 'feliz'].includes(r.humor || 'neutro') ? '' : objetoDaFala(frase) || formaDaFala(frase) || formaDaFala(String(r.texto || '').slice(0, 160)));
+  if (cena || aba !== 'casa') return; const l = (r.resultados || []).filter((x) => ['confirmado', 'enviado'].includes(x.status)), f = l.length === 1 ? FORMA_DE[E?.aparelhos.find((a) => a.id === l[0].aparelhoId)?.tipo] : r.forma || (r.resultados || r.pendencia || r.opcoes?.length || !['neutro', 'feliz'].includes(r.humor || 'neutro') ? '' : objetoDaFala(frase) || formaDaFala(frase) || formaDoMomento(frase) || formaDaFala(String(r.texto || '').slice(0, 160)));
   if (!f) return; clearTimeout(volta); rosto.formar(f); volta = setTimeout(() => { if (!cena) rosto.formar(null); }, r.fica ? 25000 : 6500);
 }
 // ------------------------------------------------------------------ voz
