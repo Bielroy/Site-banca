@@ -11,7 +11,7 @@ import homeAssistant from './conexoes/home-assistant.js';
 const DRIVERS = { simulado, 'samsung-tv': samsungTv, 'home-assistant': homeAssistant };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600, prazoFila = 30000, registro = criarRegistro() }) {
+export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos = null, demo = false, passo = 600, prazoFila = 30000, prazoConfirma = 3000, registro = criarRegistro() }) {
   const estados = new Map(); // id -> { estado, lido, erro }
   const casa = { get homeAssistant() { const v = db.ajuste('home_assistant'); return v ? cofre.abrir(v, 'home_assistant') : null; } };
   const abrirAp = (l) => l && { ...l, config: cofre.abrir(l.config, `ap:${l.id}`), casa };
@@ -67,12 +67,16 @@ export function criarCasa({ db, cofre, cameras = null, projecao = null, habitos 
       if (c === null) return { ...base, status: 'enviado', estado: e, aviso: `${ap.nome}: não respondeu, então não mandei nada. Pode já estar desligada ou fora do Wi-Fi.` };
       return c ? { ...base, status: 'confirmado', estado: e } : { ...base, status: 'falhou', estado: e, motivo: 'demorou a responder e continua ligada. Tente de novo.' };
     }
-    for (let i = 0; i < (acao === 'ligar' ? 8 : 5); i++) {
-      e = await lerEstado(ap);
+    // Confere depressa no começo e desiste de esperar em 3 segundos: uma TV apagada leva 20 para acordar, e a pessoa não pode ficar no vácuo. O resto confirma ao fundo.
+    const ate = Date.now() + prazoConfirma, TARDE = Symbol('tarde');
+    for (let i = 0; i < (acao === 'ligar' ? 10 : 7); i++) {
+      let r2; const lido = await Promise.race([lerEstado(ap), new Promise((ok) => { r2 = setTimeout(ok, Math.max(0, ate - Date.now()), TARDE); })]); clearTimeout(r2);
+      if (lido === TARDE) { for (const ms of [2000, 6000, 12000]) setTimeout(() => { try { const x = aparelho(ap.id); if (x) lerEstado(x).catch(() => {}); } catch { /* a central já fechou */ } }, ms).unref(); return { ...base, status: 'enviado', estado: estados.get(ap.id)?.estado || null, aviso: acao === 'ligar' ? `Mandei ligar ${ap.nome}. Pode levar alguns segundos.` : `Mandei o comando para ${ap.nome}. Ainda estou esperando a confirmação.` }; }
+      e = lido;
       if (ap.conexao === 'simulado' && e) return { ...base, status: 'confirmado', estado: e };
       if (e && !e.semResposta) { const c = confere(acao, valor, e); if (c) return { ...base, status: 'confirmado', estado: e }; if (c === null) break; }
       if (e?.semResposta && acao === 'desligar') return { ...base, status: 'confirmado', estado: e };
-      await espera(passo);
+      await espera(Math.min(passo * [0.25, 0.5][i] || passo, Math.max(0, ate - Date.now())));
     }
     return { ...base, status: 'enviado', estado: e };
   }

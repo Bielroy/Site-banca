@@ -1,5 +1,5 @@
 // Compara o SENTIDO das frases, não as palavras: "por que o céu fica azul" cai do lado de "por que o céu é azul".
-// O modelo mora em modelos/sentido-pt e roda num fio à parte, sem internet. Parado por 20 minutos, devolve a memória.
+// O modelo mora em modelos/sentido-pt e roda num fio à parte, sem internet. Parado por 6 horas, devolve a memória (reabrir custa segundos no celular).
 // Sem ele (não instalou, ou SENTIDO=nao), tudo continua pelas regras de sempre: quem chama recebe null.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { Worker } from 'node:worker_threads';
 import { limpar } from '../comum/entender.js';
 import { criarRegistro } from './registro.js';
 
-const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DESCANSO = 20 * 60000;
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DESCANSO = 6 * 3600000;
 export function criarSentido({ env = process.env, pasta = path.join(RAIZ, 'modelos', 'sentido-pt'), registro = criarRegistro(), descanso = DESCANSO } = {}) {
   let w = null, abrindo = null, n = 0, relogio, quebrado = 0; const esperando = new Map(), guardados = new Map();
   const tem = (() => { if (env.SENTIDO === 'nao' || !fs.existsSync(path.join(pasta, 'sentido.onnx'))) return false; try { const r = createRequire(import.meta.url); r.resolve('onnxruntime-web/wasm'); r.resolve('@huggingface/tokenizers'); return true; } catch { return false; } })();

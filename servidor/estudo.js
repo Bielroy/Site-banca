@@ -34,7 +34,7 @@ export function criarEstudo({ db, cofre, saber, cerebro, pesquisa, lembradas, po
     ligado, ligar: (p, v) => db.ajustar(`estudar:${p}`, !!v), usados,
     jaSei: (pessoa, frase) => { const r = serve(pessoa, frase) ? saber.responder(pessoa.id, frase) : null; return r && { ...r, de: 'estudo' }; },
     /** Agora, com a pessoa esperando: usa o que sabe; se não basta, lê e tenta outra vez. */
-    async agora(pessoa, frase, { sinal = null, espera = 9000, ler: podeLer = true } = {}) {
+    async agora(pessoa, frase, { sinal = null, espera = 5000, ler: podeLer = true } = {}) {
       if (!serve(pessoa, frase)) return null; const antes = await pensar(pessoa, frase, { sinal, soSeForSobre: podeLer && podeSair(pessoa) }); if (antes || !podeLer || !podeSair(pessoa)) return antes; const assunto = assuntoDe(frase); if (!assunto) return null;
       const lendo = ler(pessoa, assunto, { pergunta: frase }).catch((e) => { if (!e.publico) registro.falha('estudo', e); return []; }); // se demorar, continua lendo ao fundo: na próxima ela já sabe
       const novos = await Promise.race([lendo, new Promise((ok) => { setTimeout(ok, espera, null).unref(); })]); if (sinal?.aborted || !novos?.length) return null; return pensar(pessoa, frase, { sinal });

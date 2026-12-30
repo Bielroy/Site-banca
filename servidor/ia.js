@@ -22,7 +22,7 @@ export function recortar(turnos, letras = LETRAS_HISTORICO) {
 
 const PAPEL_GEMINI = ['dono', 'morador']; // nunca criança, visitante ou só ver
 // Conferido em 28/12/2026 em ai.google.dev (pricing, thinking, choosing-a-model): os dois têm entrada e saída grátis e aceitam "minimal". O Flash-Lite é o mais rápido; o Helium pensa melhor.
-const RAPIDO = 'gemini-3.5-flash-lite', FORTE = 'gemini-helium', PRAZO_SIMPLES = 7000, PRAZO_DIFICIL = 16000;
+const RAPIDO = 'gemini-3.5-flash-lite', FORTE = 'gemini-helium', PRAZO_SIMPLES = 5000, PRAZO_DIFICIL = 16000;
 /** Por que a chamada falhou, numa palavra que a central sabe explicar. */
 export function motivoDe(e) {
   const t = e?.tipo || '', h = e?.http; if (e?.name === 'AbortError' || e?.code === 'cancelado') return 'cancelado'; if (e?.name === 'TimeoutError') return 'demorou';

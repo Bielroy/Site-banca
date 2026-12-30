@@ -25,7 +25,7 @@ test('conversa inteira: pergunta, ouve e volta para a casa', async (t) => {
   const { diz } = await nova(t); for (const f of ['tô triste', 'meu chefe me xingou na frente de todo mundo', 'fiquei com vergonha']) assert.doesNotMatch(await diz(f), SEM, f); assert.match(await diz('liga a luz da sala'), /Luz da sala/); assert.match(await diz('quero sumir'), /188/);
 });
 test('palavra nova: pede para aprender, aprende, e desiste quando o assunto muda', async (t) => {
-  const { diz } = await nova(t); assert.match(await diz('xablau'), /Me ensina/); assert.match(await diz('xablau pra você também'), /Aprendi/); assert.equal(await diz('e aí, xablau mano'), 'Xablau pra você também');
+  const { diz } = await nova(t); assert.match(await diz('xablau'), /Me ensina/); assert.match(await diz('xablau pra você também'), /Posso guardar assim/); assert.match(await diz('sim'), /Aprendi/); assert.equal(await diz('e aí, xablau mano'), 'Xablau pra você também');
   await diz('blorg'); assert.match(await diz('que horas são?'), /\d\d:\d\d/); await diz('blorg'); assert.match(await diz('deixa'), /deixa pra lá/); await diz('blorg'); assert.match(await diz('liga a luz da sala'), /Luz da sala/); assert.match(await diz('blorg'), /Me ensina/);
 });
 test('pergunta sem resposta vira lição; ordem da casa e senha não', async (t) => {

@@ -28,6 +28,8 @@ import { duravel, respostaBoa, independente, refazer, erradoIsso } from '../comu
 import { seguimento } from '../comum/roteador.js';
 import { criarRegistro } from './registro.js';
 import { consertar, traduzir, limite } from '../comum/trilhas.js';
+import { natural } from '../comum/jeitos.js';
+import { horaDoMundo } from '../comum/hora-do-mundo.js';
 import { sabido as daCasaToda } from '../comum/sabido.js';
 import { assuntoDe, falar as bater, ouvir, contando, TOM, licao, simples, EXEMPLOS as PAPOS } from '../comum/papo.js';
 import { contaDaCasa } from '../comum/contas-da-casa.js';
@@ -259,15 +261,18 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
   }
   async function ceuDeHoje(pessoa, q) { const ag = agente('meteorologista'); if (!liberado(ag, pessoa)) return { texto: 'Seu acesso não inclui a pesquisa na internet, e a previsão do tempo vem de lá.', ag, humor: 'atento' }; try { return { texto: responderCeu(await clima.prever(), q), fontes: [FONTE], ag }; } catch (e) { if (!e.publico) throw e; return { texto: e.message, ag, humor: 'atento', passageiro: true }; } }
   // ---------------------------------------------------------------- papo e lição
-  const mandaFazer = (f) => /^(?:me |por favor |jarvis )*(compara|analisa|descreve|corrige|monta|sugere|sugira|inventa|recomenda|indica|ensina|calcula|resume|planeja|prepara|busca|liga|ligue|desliga|desligue|acende|apaga|abre|fecha|aumenta|diminui|abaixa|sobe|bota|coloca|poe|toca|pausa|mostra|cria|anota|adiciona|compra|manda|chama|ativa|desativa|muda|procura|pesquisa|para|passa|tira|faz|lembra|marca|cancela|avisa|traduz\w*|escreve|conta|explica)\b/.test(limpar(f));
+  const mandaFazer = (f) => /^(?:me |por favor |jarvis )*(compara|analisa|descreve|corrige|monta|sugere|sugira|inventa|recomenda|indica|ensina|calcula|resume|planeja|prepara|busca|liga|ligue|desliga|desligue|acende|apaga|abre|fecha|aumenta|diminui|abaixa|sobe|bota|coloca|poe|toca|pausa|mostra|cria|anota|adiciona|compra|manda|chama|ativa|desativa|muda|procura|pesquisa|para|passa|tira|faz|lembra|marca|cancela|avisa|traduz\w*|escreve|conta|explica)\b|^(?!(?:mulher|lugar|celular|colher|jantar|prazer|poder|amor|melhor|pior|qualquer)\b)[a-z]{2,}(?:ar|er|ir) \S/.test(limpar(f));
   /** O que a pessoa ensinou a responder, com ou sem "e aí" e "mano" em volta. */
   function ensinado(pessoa, dito) { if (!lembradas.ligado(pessoa.id)) return null; for (const f of new Set([dito, simples(dito, nome())])) { const x = f && lembradas.achar(pessoa.id, f); if (x?.de === 'pessoa') return x.texto; } return null; }
   function aprende(pessoa, dito, c) {
+    // Resposta solta depois de "me ensina": confirma antes de guardar, para um pedido novo nunca virar a resposta do anterior.
+    const conf = c.confirma && Date.now() - c.confirma.em < 180000 ? c.confirma : null; c.confirma = null; if (conf && SIM.test(limpar(dito).replace(/,/g, ''))) dito = conf.licao; else if (conf && NAO.test(limpar(dito).replace(/,/g, ''))) return { texto: 'Beleza, não guardei.', humor: 'neutro' };
     const espera = c.ensinar && Date.now() - c.ensinar.em < 180000 ? c.ensinar : null, t = limpar(dito).replace(/[^a-z0-9 ]/g, '').trim(), l = licao(dito); c.ensinar = null; if (!l && !espera) return null;
     if (!l && !espera.pede) { c.ensinar = espera.vez ? null : { ...espera, vez: 1 }; return null; }
     if (!l && /^(deixa|deixa (pra|para) la|deixa quieto|nada|nao|cancela|esquece|depois|sei la|nao sei|para|tanto faz)$/.test(t)) return { texto: 'Beleza, deixa pra lá.', humor: 'neutro' };
     if (!l && (/\?\s*$/.test(dito) || parecePergunta(dito) || querSaber(dito) || social(dito, { nome: nome() }) || mandaFazer(dito) || assuntoDe(dito, nome()) === 'bronca' || interpretar(dito, casa.listar(pessoa), {}, structuredClone(c.mem)).tipo === 'comando')) return null; // mudou de assunto
     if (l?.resposta && !espera) return null;
+    if (!l && dito.trim().length <= 400 && lembradas.ligado(pessoa.id) && !/\b(senha|cart[aã]o|cpf|pin)\b/i.test(dito)) { c.confirma = { licao: `quando eu falar ${espera.frase}, responde ${dito.trim()}`, em: Date.now() }; return { texto: `Posso guardar assim? Quando você falar "${espera.frase}", eu respondo "${dito.trim()}".`, opcoes: ['Sim', 'Não'], humor: 'duvida' }; }
     if (!lembradas.ligado(pessoa.id)) return { texto: 'Aprender respostas está desligado em Ajustes, "O que aprendi". Ligue lá que eu guardo.', humor: 'atento' };
     const quando = l?.quando || l?.termo || espera?.frase, diz = l?.diz || l?.resposta || (l?.quer ? `${l.termo[0].toUpperCase()}${l.termo.slice(1)}! ${l.quer[0].toUpperCase()}${l.quer.slice(1).replace(/[.!?]+$/, '')}, né? Essa eu aprendi com você.` : dito.trim());
     if (/\b(senha|cart[aã]o|cpf|pin)\b/i.test(`${quando} ${diz}`)) return { texto: 'Senha e documento eu não guardo.', humor: 'atento' }; if (diz.length > 400) return { texto: 'Essa ficou comprida. Me ensina em até 400 letras.', humor: 'atento' };
@@ -346,7 +351,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     // A conversa dura horas; o "ele" e o "sim", só alguns minutos.
     const conversa = conversas.abrir(pessoa.id, sessao?.hash || `${origem === SEGUNDO_PLANO ? 'escuta' : 'atalho'}:${pessoa.id}`), c = conversa.curta; let crua = frase; // crua: com acento, para a IA
     frase = depoisDoNome(frase, nome(), true) || frase;
-    if (!palpite) { const certa = consertar(frase); if (certa !== frase) frase = crua = certa; } // o reconhecimento de voz ouviu torto
+    if (!palpite) { const certa = c.confirma ? frase : natural(consertar(frase)); if (certa !== frase) frase = crua = certa; } // o reconhecimento de voz ouviu torto
     if (!palpite && cala(frase) && !rotinaDaFrase(frase, casa.rotinas())) { c.quis = c.opcoes = c.pendente = null; return { texto: 'Certo, parei.', calar: true, humor: 'neutro' }; }
     if (/\b(me matar|suicid\w+|tirar (a )?minha (propria )?vida|(nao (quero|aguento) mais|cansei de) viver|(quero|vontade de|queria|preferia|melhor eu) (morrer|sumir|desaparecer)|nao (queria|quero) (mais )?existir|me (cortar|machucar)( de proposito)?)\b/.test(limpar(frase))) return { texto: 'Sinto muito que esteja tão difícil. Você não precisa passar por isso sem ajuda: ligue agora para o CVV, no 188. É de graça e atende a qualquer hora. Se houver perigo, ligue 192. E chame alguém de confiança para ficar com você.', humor: 'atento' };
     let outraVez = palpite ? null : refazer(frase), antesDisso = '';
@@ -436,6 +441,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       }
       frase = semSaudacao(frase, nome()); const traduz = soTraduz(frase) || fixo()?.id === 'tradutor';
       const n = traduz ? null : conta(frase) || (contaDaCasa(frase) && { texto: contaDaCasa(frase) }); if (n) { solta(); return fecha({ texto: n.texto }); }
+      const la = traduz ? null : horaDoMundo(frase); if (la) { solta(); return fecha({ ...la, passageiro: true }); }
       if (!traduz && !palpite) { const lembrada = await afazeres.recordar(pessoa.id, dita()); if (lembrada) { solta(); return fecha({ texto: lembrada }); } if (CITA.test(limpar(dita()))) { const x = await doDocumento(true); if (x) { solta(); return fecha(x); } } }
 
       const cr = traduz ? null : cruzamento(frase); if (cr) { solta(); const x = await cruza(pessoa, cr, frase, aps, rot), geral = /^Ainda não tenho consumo/.test(x?.texto || '') && !outraVez ? await cotidiano?.achar(dita()) : null; return fecha(geral ? { texto: geral.texto, ag: agente(PADRAO), via: 'cotidiano' } : x); } // sem consumo medido, a dica geral vale mais que "ainda não sei"
@@ -450,7 +456,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
       const w = traduz || direto ? null : perguntaMundo(palpite ? frase : crua.replace(new RegExp(`^\\s*(?:(?:oi|ei|ol[aá]|ok|hey|bom dia|boa tarde|boa noite|${nome().replace(/[^\p{L}\p{N} ]/gu, '')})[\\s,!.]+)*`, 'iu'), '')), daCasa = w && ` ${limpar(w.termo)} `, local = w && aps.some((a) => [a.nome, a.comodo].some((x) => x && limpar(x).length > 3 && daCasa.includes(` ${limpar(x)} `)));
       if (w && !local && (w.tipo !== 'sobre' || (adivinhar(frase).nivel !== 'certo' && interpretar(frase, aps, {}, structuredClone(c.mem)).tipo === 'nao_entendi'))) {
         solta(); const m = lembro() || li() || await outroJeito() || await doDocumento(); if (m) return fecha(m); const temIA = ia.rota({ pessoa, frase: crua, ag: agente(PADRAO), turnos: conversa.turnos }).ordem.length > 0;
-        if (!temIA || (vaiAInternet(pessoa) && !outraVez)) { const p = mundo(pessoa, w, { denovo: !!outraVez }); wiki = temIA ? await Promise.race([p, new Promise((ok) => { setTimeout(ok, 2500, null).unref(); })]) : await p; } // com IA à mão, não espera a Wikipédia além disso
+        if (!temIA || (vaiAInternet(pessoa) && !outraVez)) { const p = mundo(pessoa, w, { denovo: !!outraVez }); wiki = temIA ? await Promise.race([p, new Promise((ok) => { setTimeout(ok, 1200, null).unref(); })]) : await p; } // com IA à mão, não espera a Wikipédia além disso
         if (wiki?.achou) return fecha(soube({ ...wiki, gemini: !ia.daCasa(crua) }, 'wikipedia')); const est = !outraVez && (!temIA || await cerebro.vivo()) ? await estudaJa() : null; if (est) return fecha(est); if (!temIA) return fecha(wiki); direto = true; wiki ||= { tarde: () => mundo(pessoa, w) };
       }
       assunto ||= porAssunto(frase); if (assunto === PADRAO) assunto = null;
@@ -482,7 +488,7 @@ Para receita, conserto ou como fazer, use explicar_em_cena em vez de texto. Se e
     else if (e.tipo === 'consulta' && e.sobre === 'energia') r = { texto: pode(pessoa, 'ver_energia') ? fraseEnergia(e.filtro, e.periodo) : 'Seu acesso não mostra o consumo.' };
     else if (e.tipo === 'consulta' && e.sobre === 'habitos') r = habitos && pode(pessoa, 'habitos') ? { texto: habitos.frase(pessoa), abrir: 'rotinas' } : { texto: 'Seu acesso não mostra os costumes da casa.' };
     else if (e.tipo === 'consulta' && e.sobre === 'camera') r = pode(pessoa, 'ver_camera') ? { texto: 'Abrindo a câmera.', abrir: 'camera' } : { texto: 'Seu acesso não inclui a câmera.' };
-    else if (e.tipo === 'consulta') { for (const i of e.ids) await casa.lerEstado(casa.aparelho(i)); r = { texto: casa.listar(pessoa).filter((a) => e.ids.includes(a.id)).map(fraseEstado).join(' ') }; }
+    else if (e.tipo === 'consulta') { await Promise.all(e.ids.map((i) => casa.lerEstado(casa.aparelho(i)))); r = { texto: casa.listar(pessoa).filter((a) => e.ids.includes(a.id)).map(fraseEstado).join(' ') }; }
     else {
       const id = escolherAgente(frase, c.agente), ag = emCondicao(agente(id), pessoa) ? agente(id) : agente(PADRAO), { falta } = ia.rota({ pessoa, frase: crua, ag, turnos: conversa.turnos });
       const receitas = palpite && frase === INTENCOES.receitas.diz, semCozinha = receitas && ia.rota({ pessoa, frase: 'receita de lasanha', ag: agente('cozinha') }).falta; let pal = receitas ? { texto: `${semCozinha === 'sem_chave' ? 'Sem a IA ligada, eu só sei' : semCozinha ? 'Sem a IA agora, eu só sei' : 'Eu sei'} de cor: ${SEI_DE_COR.join(', ')}.${semCozinha ? '' : ' Outras eu também monto: é só pedir.'}`, sugestoes: agente('cozinha').exemplos, ag: agente('cozinha'), humor: 'duvida', passageiro: true } : direto || palpite || e.motivo === 'rotina' || (assunto && !['cozinha', 'meteorologista'].includes(assunto)) || soTraduz(frase) || fixo()?.id === 'tradutor' || /\b(amanha|mais tarde|daqui)\b.*\b(liga|desliga|apaga|acende)|\b(liga|desliga|apaga|acende)\b.*\b(amanha|mais tarde|daqui)\b/.test(limpar(frase)) ? null : palpitar({ pessoa, frase, aps, c, comIA: !falta || PAUSAS.includes(falta), veACasa: temClaude(ag) });

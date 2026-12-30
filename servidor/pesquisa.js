@@ -13,7 +13,7 @@ const limpo = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-
 export function emFrases(t) { const l = []; let i = 0; for (const m of t.matchAll(/[.!?](?=\s+["“(]?[A-ZÀ-Ý0-9])/g)) { const f = t.slice(i, m.index + 1); if (/(?:^|[\s(])(?:[A-ZÀ-Ý]|[a-z]\.[a-zA-Z]|[Dd]rª?|[Ss]ra?|[Pp]rof|[Ss]t[ao]?|n|c|ca|aprox|séc|etc|vs|ex|Jr|Exm[oa]|[Aa]v|p|pp|vol)\.$/.test(f)) continue; l.push(f.trim()); i = m.index + 1; } const r = t.slice(i).trim(); if (r) l.push(r); return l; }
 const semParenteses = (s) => { let a, b = s; do { a = b; b = a.replace(/\s*\([^()]*\)/g, ''); } while (a !== b); return b.replace(/\s+([,.;])/g, '$1').trim(); };
 
-export function criarPesquisa({ db, url = 'https://pt.wikipedia.org/w/api.php', prazo = 6000, env = process.env, registro = criarRegistro() } = {}) {
+export function criarPesquisa({ db, url = 'https://pt.wikipedia.org/w/api.php', prazo = 4000, env = process.env, registro = criarRegistro() } = {}) {
   const guardado = new Map(); let fila = Promise.resolve(), esperando = 0, castigo = 0;
   // A política da Wikimedia pede nome, versão e um contato. O contato é de quem instala: vai no .env, nunca o nome da pessoa por conta própria.
   const contato = String(env.CONTATO_WIKIPEDIA || '').replace(/[^\x20-\x7e]|[()]/g, '').trim().slice(0, 100), agente = `CentralDaCasa/0.1 (${contato || 'automacao residencial de codigo aberto'}) node/${process.versions.node.split('.')[0]}`;
